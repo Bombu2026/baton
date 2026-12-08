@@ -503,19 +503,23 @@ Pour mémoire, deux écarts à la stack. `bun test` remplace Vitest. Le site vit
 
 ## 16. État au 2026-12-08
 
-Rien n'est déployé ni commité. Aucune transaction n'est partie sur devnet ni sur mainnet. Le dépôt n'a pas de remote.
+Aucune transaction n'est partie sur mainnet. Le dépôt `Bombu2026/baton` est public. Le programme tourne sur devnet depuis le 2026-12-08. Il tourne sur le binaire du build Docker vérifiable. Le journal est au §2.13 du runbook.
 
 | Pièce | État | Preuve |
 |---|---|---|
-| Contrat | SBPF v3 final de 26 160 octets. Deux builds donnent le SHA-256 `3ec98bc8…21eb`. | `cargo test` : 163 tests. `tests-svm` : 79 tests sous LiteSVM 0.18.3. |
+| Contrat | SBPF v3 final. Le binaire de référence est celui de `solana-verify build`. | `cargo test` : 163 tests. `tests-svm` : 79 tests sous LiteSVM 0.18.3. Hash exécutable devnet `3799f167…`. |
 | Coût en CU | `init` 1 561. `rotate` 245. `pay` 23 497 avec un mémo de 45 octets. | `tests-svm/tests/measures.rs` |
-| Client `@baton/chain` | écrit à la main, sans dépendance npm | 144 tests. Les vecteurs Rust donnent les mêmes octets. |
-| Scripts | `pay`, `watch`, `init` et `rotate` | 10 scénarios sur 10 sur un validateur local 4.4.2. SBPF v3 et SIMD-0500 y sont actifs. |
-| Workflows | `verify`, `pay`, `watch` et `archive` | Aucun n'a tourné sur GitHub. `actions.lock` manque. |
-| Dépôt entier | — | `bun test` : 1 411 tests, 1 sauté. `tsc --noEmit` : 0 erreur. |
+| Devnet | `init`, dotation et paiement du jour 20794. Gel répété sur `G1Fs52uh…`. PDA `verify-from-repo` écrite. | runbook §2.13 |
+| Vérification OtterSec | bloquée côté serveur : 504, puis 503, sans log | à relancer |
+| Workflows | `verify`, `pay`, `watch`, `archive`, `ci` et `pages` | `ci` contrôle `actions.lock`, le lockfile, `tsc` et les tests. `pages` attend l'approbation de Sébastien. |
+| Dépôt entier | — | `bun test` : 1 625 tests, 1 sauté. `tsc --noEmit` : 0 erreur. Les builds devnet et mainnet du site passent. |
 
-La porte P0 vaut pour le travail local. La porte P6 est ouverte pour les cinq clés devnet. La clé éditeur manque encore. Les autres portes restent fermées.
+Corrigé le 2026-12-08 au soir :
+- STORAGE-VERIFIER-01 à 03 : une partie vue par une seule gateway ne compte que si un rejeu l'a trouvée valide. Un nœud illisible rend le jour incomplet.
+- Coutures : la CLI et le site jouent, classent et vérifient un jour sur le moteur que le calendrier épingle. Un jour saturé est un verdict pour `pay`, `watch` et `archive`. `watch` ne compare plus un paiement à une relecture incomplète. Le log de `verify` montre le `complete` que lit `pay`.
 
-La suite suit `docs/runbook.md`. D'abord le token de test et les portes P8 et P7. Puis le premier jour devnet. Les défauts ouverts sont au §6 du runbook. La check-list du contrat est dans `docs/checklist-solana.md`.
+La porte P0 vaut pour le travail local. La porte P6 est ouverte pour les cinq clés devnet. La clé éditeur manque encore. Les autres portes restent fermées. Le mainnet attend l'avis juridique, les conflits C1 à C7 et la parade au spam de dépôts.
+
+La suite suit `docs/runbook.md`. Les défauts ouverts sont au §6 du runbook. La check-list du contrat est dans `docs/checklist-solana.md`.
 
 Un écart reste à trancher. `docs/architecture.md` §4 dit qu'un mémo de 256 octets garde `pay` sous 100 000 CU. LiteSVM mesure 97 900 CU pour l'instruction seule, avec `MemoTransfer`. Sur le validateur local, la transaction entière coûte jusqu'à 82 247 CU avec 143 octets. Avec 256 octets, elle passerait au-dessus de 100 000 (déduit, `medium`).

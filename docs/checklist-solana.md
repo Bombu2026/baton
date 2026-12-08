@@ -1,6 +1,6 @@
 # Check-list Solana du contrat de cagnotte
 
-Statut au 2026-12-08, après le passage en SBPF v3 final et la revue du jour. Contrat `programs/baton_pot`, étage 1. Rien n'est déployé.
+Statut au 2026-12-08 au soir. Contrat `programs/baton_pot`, étage 1. Le programme tourne sur devnet, sur le binaire du build Docker vérifiable. Rien n'est déployé sur mainnet.
 
 Une case cochée renvoie à un test qui passe ou à une ligne de code. Une case vide donne sa raison. Les numéros de ligne visent `programs/baton_pot/src/`. Les tests LiteSVM tournent contre le binaire devnet. Ils tournent aussi contre un binaire v3 sans feature, aux constantes du mainnet.
 
@@ -44,7 +44,7 @@ Un `cargo test` nu dans `tests-svm` charge `target/deploy/baton_pot.so` avec les
 - [x] Le mint, Token-2022 et Memo sont gravés. Preuve : `mainnet_mint_is_the_baton_token_2022_mint` et `program_ids_are_the_official_ones_on_every_cluster` dans `tests/constants_derivation.rs`. `tests-svm/tests/constants.rs` refait le calcul par les interfaces SPL.
 - [x] `Pot` et `State` sont les PDA canoniques de leurs seeds, sur les deux clusters. Leur bump est gravé. Preuve : `pot_is_the_canonical_pda_of_its_seed_in_each_cluster`, `state_is_the_canonical_pda_of_its_seed_in_each_cluster` et `derived_addresses_are_off_curve`.
 - [x] L'adresse de l'ATA de la cagnotte est gravée. C'est l'ATA Token-2022 de `Pot`. Preuve : `pot_token_account_is_the_token_2022_ata_of_pot_in_each_cluster` et `devnet_derived_addresses_match_the_spl_derivation`.
-- [ ] La garde de compilation ne lie pas `POT_ADDRESS`, `POT_BUMP`, `STATE_*` et `POT_ATA_ADDRESS` à l'ID du programme (POT-01). Une constante dérivée fausse compilerait en `mainnet`. Elle gèlerait la cagnotte. Seuls les tests de `constants_derivation.rs` l'attrapent. Parade : `cargo test` vert avant tout build (`docs/runbook.md` §3.2).
+- [ ] La garde de compilation ne lie pas `POT_ADDRESS`, `POT_BUMP`, `STATE_*` et `POT_ATA_ADDRESS` à l'ID du programme (POT-01). Une constante dérivée fausse compilerait en `mainnet`. Elle gèlerait la cagnotte. Seuls les tests de `constants_derivation.rs` l'attrapent. Parade : `build.sh` lance ces tests avant tout build. `cargo test` vert avant tout build (`docs/runbook.md` §3.2).
 - [x] `pay` compare six comptes à des constantes. Il compare le signataire à la clé lue dans `State`. Preuve : `processor/pay.rs:61` et `processor/state_account.rs:13`. Test `every_fixed_account_of_every_instruction_rejects_an_impostor`.
 - [x] Un faux mint, le Token classique ou un autre programme Memo sont refusés. Preuve : `pay_rejects_a_fake_mint`, `pay_rejects_the_classic_token_program` et `pay_rejects_another_memo_program`.
 - [x] `pay` vérifie le propriétaire de `State`, du mint et de l'ATA. Il relit aussi le mint et le détenteur inscrits dans l'ATA. Preuve : `state_account.rs:13`, `pay.rs:88` et `pay.rs:122-132`. Test `pay_rejects_a_pot_account_with_wrong_owner_program_or_fields`.
@@ -55,7 +55,7 @@ Un `cargo test` nu dans `tests-svm` charge `target/deploy/baton_pot.so` avec les
 - [x] Le contrat ne lit aucun compte restant. Preuve : `lib.rs:17`.
 - [x] La cagnotte ne peut pas se payer elle-même. Tout compte détenu par `Pot` est refusé (E6). Preuve : `pay.rs:105` et `pay.rs:116`. Tests `pay_rejects_the_pot_as_destination` et `pay_rejects_any_other_token_account_held_by_the_pot`.
 - [x] Les adresses fixes sont toutes distinctes. Le devnet ne partage aucune clé avec le mainnet. Preuve : `fixed_addresses_are_distinct_in_each_cluster` et `devnet_shares_no_engraved_key_with_mainnet`.
-- [ ] Le contrat ne vérifie pas que le gagnant est sur la courbe. L'architecture (§4) confie ce contrôle au vérificateur. Le client le refait : test « invalid winner: bad base58 or off-curve » de `scripts/chain/test/pay.test.ts`. Un mint ou un programme en gagnant passe encore (CHAIN-02).
+- [ ] Le contrat ne vérifie pas que le gagnant est sur la courbe. L'architecture (§4) confie ce contrôle au vérificateur. Le client le refait : test « invalid winner: bad base58 or off-curve » de `scripts/chain/test/pay.test.ts`. Le client refuse aussi un mint, un programme ou un compte qui porte des données (CHAIN-02, corrigé côté client). Tests « … at the winner's address is refused before any signature, in plan mode too » et « the cluster's own mint pasted as a wallet is refused ». Le contrat seul laisserait passer.
 - [x] Seul le runtime contrôle que l'ATA et le compte désigné sont inscriptibles, au moment de la CPI. Preuve LiteSVM : `read_only_pot_account_or_destination_fails_in_the_runtime`.
 - [x] Token-2022, l'ATA et MemoSq4 ont la même adresse et le même ELF sur devnet et sur mainnet. Lecture RPC du 2026-12-08 (`research/plan/launch.md` §2). Les dumps figés le reprennent : `token_2022_hash_is_the_one_research_measured_on_both_clusters` et `dumped_programs_hash_to_the_expected_elves` dans `tests-svm/tests/fixtures.rs`.
 
@@ -118,7 +118,7 @@ Un `cargo test` nu dans `tests-svm` charge `target/deploy/baton_pot.so` avec les
 - [x] Le mint n'a ni autorité de mint ni autorité de gel. Il n'a aucune extension qui taxe ou bloque un transfert. Preuve : `mint_has_no_extension_that_could_block_or_tax_a_transfer` dans `tests-svm/tests/mint_fixture.rs`. Le mint y vient du dump du 2026-12-08 (`tests-svm/fixtures/baton-mint.json`). Preuves : `rebuilt_mint_is_byte_identical_to_the_mainnet_dump` et `mint_fixture_is_the_real_baton_mint`.
 - [x] Le vrai Token-2022 refuse aussi un faux mint, le Token classique et une autre source. Preuve LiteSVM : `inv01_fake_mint_is_rejected`, `inv01_classic_token_program_is_rejected` et `inv01_another_source_account_is_rejected_even_if_pot_owns_it`.
 - [x] Le mint devnet est le vrai mint déplacé à son adresse. Son pointeur et ses métadonnées le désignent. Ses autorités sont révoquées. Preuve : `devnet_mint_is_the_real_mint_pointing_to_its_own_address`. Sur le validateur local, la copie créée par `spl-token` égale le dump sur 364 octets : `{"equal":true,"size":364,"diffs":[]}`.
-- [ ] Le mint de test n'existe pas encore sur devnet. Sa comparaison suit le `docs/runbook.md` §2.1.
+- [x] Le mint de test existe sur devnet depuis le 2026-12-08. La cagnotte devnet en a reçu 250 000 et en a payé un jour (`docs/runbook.md` §2.13).
 
 ## Mémo
 
@@ -140,12 +140,12 @@ Un `cargo test` nu dans `tests-svm` charge `target/deploy/baton_pot.so` avec les
 - [x] Deux builds propres donnent le même SHA-256. Preuve : `build.sh` compare les deux et s'arrête sur un écart.
 - [x] `build.sh` refuse tout autre cargo-build-sbf que la 4.5.0. Preuve : `build_sh_refuses_a_cargo_build_sbf_other_than_the_pinned_one`, `build_sh_refuses_when_cargo_build_sbf_is_missing` et `build_sh_accepts_the_pinned_version_despite_the_cli_warning`.
 - [x] Le binaire déployé doit égaler le binaire testé (RUST-SBF-01). `check-artifact.sh` compare les fichiers entiers par `cmp`, zéros de fin compris. Puis il lance `tests-svm` sur l'artefact lui-même. Preuve : `check_artifact_stops_when_the_artifact_is_not_the_tested_binary`, `check_artifact_compares_whole_files_trailing_zeros_included`, `check_artifact_runs_tests_svm_on_the_devnet_artifact_itself` et `check_artifact_runs_tests_svm_without_feature_for_mainnet`.
-- [ ] `check-artifact.sh` n'a jamais vu un vrai artefact de `solana-verify build`. Docker est arrêté et solana-verify n'est pas installé. On ignore si le build amd64 de Docker égale le build arm64 du Mac.
+- [ ] Le build vérifiable vient de Docker en linux/amd64. Depuis le 2026-12-08, c'est le binaire de référence pour déployer. Le programme devnet tourne dessus : hash exécutable `3799f167…`. Ce journal ne dit pas si `check-artifact.sh` l'a comparé au binaire de `tests-svm`. Lance `tests-svm` sur cet artefact avant chaque `write-buffer` (`docs/runbook.md` §2.2).
 - [x] Le manifeste nomme l'image de solana-verify : `[workspace.metadata.cli] solana = "4.3.0"`. Preuve : `manifest_names_the_solana_verify_image`.
 - [x] Le `.so` pèse moins de 40 Kio (architecture §14.2) : 26 160 octets. Preuve : `binary_stays_under_40_kib`.
 - [x] Coût en CU : `init` 1 561, `rotate` 245 et `pay` 23 497 avec un mémo de 45 octets. Preuve : `init_compute_units`, `rotate_compute_units` et `pay_compute_units`.
 - [x] Le pire cas de `pay` garde la marge de 30 %. Avec un mémo de 256 octets et `MemoTransfer`, il coûte 97 900 CU, sous 140 000. Preuve : `pay_compute_units_worst_case` et `pay_compute_units_by_memo_length`. Sur le validateur local, la transaction entière coûte de 76 247 à 82 247 CU avec 143 octets. MemoSq4 en prend 52 034.
-- [ ] Build vérifiable par `solana-verify`, puis autorité d'upgrade à `None` par `--final` (invariant 10). Rien n'est déployé. Le gel a été répété sur le validateur local avec SIMD-0500 actif : `authority=none` (scénario h).
+- [ ] Build vérifiable par `solana-verify`, puis autorité d'upgrade à `None` par `--final` (invariant 10). Sur devnet, la PDA `verify-from-repo` est écrite : `5aswp5D5…`. Les jobs OtterSec ont échoué côté serveur, 504 puis 503, sans log. Le gel a été répété sur le validateur local avec SIMD-0500 actif (scénario h). Il a été répété sur devnet, sur le programme jetable `G1Fs52uh…` : `authority: none`. Le mainnet reste à faire.
 - [x] `security_txt!` est en place (`lib.rs:24` pour devnet, `lib.rs:37` sinon). Le crate `solana-security-txt` est figé en 1.1.3. Il n'a aucune dépendance. Preuve : `security_txt_has_the_markers_and_the_required_fields`.
 - [x] Le build `devnet` pointe vers le dépôt public. Preuve : `devnet_build_points_to_the_public_repository`.
 - [ ] Les champs du build `mainnet` sont des valeurs de substitution. Ce build refuse de compiler tant qu'ils le restent.

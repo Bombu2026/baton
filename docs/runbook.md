@@ -1,6 +1,6 @@
 # Runbook de la cagnotte
 
-État au 2026-12-08, 14 h 30. Le programme tourne sur devnet depuis 14 h 09. Le deployer garde l'autorité de mise à jour. Les étapes 2.3, 2.4, 2.6, 2.7 et 2.8 sont faites. Leurs preuves sont au §2.13. Rien n'est parti sur mainnet.
+État au 2026-12-08 au soir. Le programme tourne sur devnet depuis 14 h 09. Il tourne depuis sur le binaire du build Docker vérifiable. Le deployer garde l'autorité de mise à jour. Les étapes 2.3 à 2.8, 2.10 et 2.12 sont faites. La vérification OtterSec (2.5) attend un serveur qui réponde. Les preuves sont au §2.13. Rien n'est parti sur mainnet.
 
 Ce document dit quoi lancer et dans quel ordre. Il dit aussi quoi faire quand ça casse. Les commandes viennent de `research/plan/launch.md` §7, de `scripts/chain/`, de `scripts/local/` et de `programs/baton_pot/`.
 
@@ -34,9 +34,9 @@ READELF=~/.cache/solana/v1.57/platform-tools/llvm/bin/llvm-readelf
 | spl-token | 5.4.0 | installé |
 | rustc | stable 1.90 pour le natif, 1.98.1 pour `tests-svm` | installés. `tests-svm/rust-toolchain.toml` choisit la 1.98.1. |
 | Bun | 1.4 | installé. Les workflows prennent la 1.4.2 au SHA-256 épinglé. |
-| solana-verify | 0.6.1 | absent. `cargo install solana-verify --version 0.6.1 --locked` |
-| Docker | 29.6.1 | démon arrêté. solana-verify en a besoin. |
-| gh-actions-lock | — | absent. Voir §2.12. |
+| solana-verify | 0.6.1 | sur le Mac. Il a écrit la PDA `verify-from-repo` le 2026-12-08 (§2.13). |
+| Docker | 29.6.1 | sur le Mac. `solana-verify build` en a besoin. |
+| gh-actions-lock | v0.5.1 | épinglé par son SHA-256 dans `ci.yml`. Voir §2.12. |
 
 ## 1. Les clés
 
@@ -69,16 +69,21 @@ La clé éditeur n'existe pas encore. Elle relève aussi de la porte P6.
 
 ### 1.3 Le secret GitHub
 
-Le workflow `pay` lit le secret `BATON_RESULT_KEY_DEVNET`. Cette commande convertit la keypair en base58. Elle la passe à `gh` par un tube. Rien ne s'affiche et rien ne s'écrit sur le disque.
+Le job `sign` de `pay.yml` lit le secret `BATON_RESULT_KEY_DEVNET`. Il le lit dans l'environnement `pay`, limité à `main` (§2.12). Cette commande convertit la keypair en base58. Elle la passe à `gh` par un tube. Rien ne s'affiche. Rien ne s'écrit sur le disque.
 
 ```bash
 bun -e 'import { base58Encode } from "@baton/engine"; const bytes = Uint8Array.from(JSON.parse(await Bun.stdin.text())); if (bytes.length !== 64) process.exit(2); process.stdout.write(base58Encode(bytes));' \
-  < "$D/result.json" | gh secret set BATON_RESULT_KEY_DEVNET --repo Bombu2026/baton
+  < "$D/result.json" | gh secret set BATON_RESULT_KEY_DEVNET --env pay --repo Bombu2026/baton
 ```
 
-Lance-la depuis la racine du dépôt : Bun y trouve l'alias `@baton/engine`. La conversion a été testée sur des octets factices. L'appel à `gh` n'a pas tourné, car le dépôt n'existe pas encore.
+Lance-la depuis la racine du dépôt : Bun y trouve l'alias `@baton/engine`. N'oublie jamais `--env pay`. Un secret d'environnement prime sur un secret de dépôt du même nom. Une rotation posée au niveau du dépôt n'atteindrait jamais `sign` : il signerait avec l'ancienne clé. `State` la refuserait (CI-01). La copie de dépôt doit donc disparaître :
 
-Tant que le dépôt est privé au forfait Free, il n'a pas d'environnement. La clé devnet y vit donc en secret de dépôt (WF-03). La clé résultat mainnet n'y entre jamais. Elle ne vivra que dans l'environnement `pay` du dépôt public, limité à `main` (§3.1).
+```bash
+gh secret list --env pay --repo Bombu2026/baton      # BATON_RESULT_KEY_DEVNET doit y être
+gh secret delete BATON_RESULT_KEY_DEVNET --repo Bombu2026/baton
+```
+
+La clé résultat mainnet n'entre jamais dans un secret de dépôt. Elle ne vivra que dans l'environnement `pay` (§3.1).
 
 ## 2. Devnet
 
@@ -146,7 +151,7 @@ Ce qu'on attend :
 
 Trois pièges :
 - Un `cargo test` nu dans `tests-svm` charge `target/deploy/baton_pot.so` avec les constantes mainnet. Après `build.sh devnet`, ce fichier est le binaire devnet : 19 tests échouent. Passe toujours `BATON_POT_SO`.
-- `solana-verify build` n'a jamais tourné ici. Il compile dans Docker en linux/amd64, avec cargo-build-sbf 4.3.0. Le Mac est en arm64. Si ses octets diffèrent du build local, `check-artifact.sh` refuse. La session principale tranche alors.
+- `solana-verify build` compile dans Docker en linux/amd64, avec cargo-build-sbf 4.3.0. Le Mac est en arm64. Depuis le 2026-12-08, le binaire de référence pour déployer est ce build Docker vérifiable. Lui seul donne le hash que la vérification OtterSec recalcule. Lance `tests-svm` sur lui avant `write-buffer` : `BATON_POT_SO=$PWD/../target/deploy/baton_pot.so`.
 - On ignore si `solana-verify build` efface `target/sbf/`. S'il manque la référence, relance `./build.sh devnet`.
 
 Puis les contrôles de `launch.md` §7.5, étape 5 :
@@ -229,7 +234,7 @@ Le jour J se paie de J+1 02:00 à J+2 02:00 UTC. Le vérificateur lit les partie
 J=$(bun scripts/chain/day.ts payable)
 R="$TMPDIR/result-$J.json"
 bun packages/verifier/src/cli.ts --arweave devnet --day "$J" > "$R"
-jq '{day, network, complete, payable: .payable.wallet, digest}' "$R"
+jq '{day, network, complete: (.complete and (.source == null or .source.complete)), blocked, payable: .payable.wallet, digest}' "$R"
 bun scripts/chain/pay.ts --plan --cluster devnet --day "$J" --result "$R"
 bun scripts/chain/pay.ts --cluster devnet --day "$J" --result "$R" --key "$D/result.json" --dry-run
 bun scripts/chain/pay.ts --cluster devnet --day "$J" --result "$R" --key "$D/result.json"
@@ -238,10 +243,10 @@ bun scripts/chain/watch.ts --cluster devnet --day "$J" --result "$R"
 
 `--plan` doit répondre `ready`. `--dry-run` donne les CU. Le paiement répond `paid` avec le montant. `watch` répond `ok`.
 
-Avant de payer, fais trois contrôles à la main. Les scripts ne les font pas encore :
-- `network` vaut `devnet`. Un rapport sans ce champ passe sur n'importe quel cluster (CHAIN-05).
-- Le rapport vient de `--arweave`, jamais de `--links`. `pay` accepte un rapport `--links` sans contrôle Arweave (V8).
-- Le gagnant est un wallet. `solana account <WALLET> -u devnet` dit que le compte n'existe pas, ou montre un compte du System Program non exécutable. Un mint ou un programme en gagnant perdrait la cagnotte (CHAIN-02).
+`pay.ts` fait lui-même trois contrôles avant toute signature :
+- `network` vaut le cluster payé (CHAIN-05).
+- Le rapport vient de `--arweave`. Sur devnet, un rapport `--links` ne passe qu'avec `--allow-file-report`. Sur mainnet, jamais (V8).
+- Le gagnant est un wallet : un compte absent, ou un compte du System Program non exécutable et sans données. Un mint ou un programme est refusé (CHAIN-02).
 
 | Réponse de `pay.ts` | Code | Sens |
 |---|---|---|
@@ -249,12 +254,13 @@ Avant de payer, fais trois contrôles à la main. Les scripts ne les font pas en
 | `already-paid` | 0 | J est déjà payé |
 | `too-early`, `too-late` | 0 | hors de la fenêtre de J |
 | `no-winner` | 0 | aucune partie payable. La cagnotte passe au lendemain. |
+| `saturated` | 0 | plus de 10 000 items dans le jour. Personne n'est payé. La cagnotte passe au lendemain (§5.5). |
 | `empty-pot` | 0 | cagnotte vide. J reste payable. |
 | `ready`, `dry-run` | 0 | plan ou simulation |
 | refus ou échec | 1 | rapport incomplet, gagnant invalide, simulation fausse ou trois blockhash expirés |
 | argument faux | 2 | rien n'a été lu ni envoyé |
 
-Défaut connu : deux runs peuvent se croiser. Le perdant répond alors `already-paid` sans sa signature (CHAIN-04). Sa transaction a échoué en `DayAlreadyPaid (12)`. Il a quand même payé les frais. Le vrai paiement est le seul `pay` réussi sur `State`.
+Deux runs peuvent se croiser. Le perdant relit `State`. Il répond `already-paid` avec la signature du paiement gagnant, détail `paid by another run`.
 
 Coût mesuré sur le validateur local : 76 247 à 82 247 CU pour la transaction entière, avec un mémo de 143 octets. MemoSq4 en prend 52 034. Le script simule, puis fixe la limite 20 % au-dessus.
 
@@ -302,32 +308,43 @@ solana program close --buffers --authority "$D/deployer.json" --recipient "$DEPL
 
 ### 2.12 Automates devnet
 
-Quatre workflows : `verify`, `pay`, `watch` et `archive`. Aucun n'a encore tourné sur GitHub.
+Le dépôt `Bombu2026/baton` est public. Six workflows y tournent. Quatre règlent le jour : `verify`, `pay`, `watch` et `archive`. `ci` contrôle le code. `pages` publie le site.
 
 1. Variable de dépôt `BATON_CLUSTER` à `devnet`. Sans elle, les workflows prennent devnet.
-2. Secret `BATON_RESULT_KEY_DEVNET` (§1.3).
-3. Lockfile des actions, jamais écrit à la main (WF-06) :
+2. Repasse sur les réglages ci-dessous après chaque changement de workflow.
+3. Environnement `pay`, limité à la branche `main`. Le job `sign` y entre seul, avec `deployment: false`. Le secret `BATON_RESULT_KEY_DEVNET` y vit (§1.3).
+4. Aucun secret de dépôt `BATON_RESULT_KEY_DEVNET`. S'il existe, supprime-le (§1.3, CI-01).
+5. Environnement `github-pages`, limité à `main`, avec l'approbation de Sébastien. Chaque push sur `main` construit le site devnet. Le job `deploy` attend cette approbation. Le site vit sous `https://bombu2026.github.io/baton/`. Vite construit avec `base: './'` : chaque fichier se lie par un chemin relatif.
+6. Aucune règle de `main` n'exige un check ni une pull request. `archive` commite sur `main` avec le jeton du job. Ce commit ne lance aucun workflow, donc aucun check. Une telle règle le refuserait (CI-03). Le job `archive` le dit alors dans son erreur.
+
+`ci.yml` contrôle chaque push sur `main` et chaque pull request. Il ne lit aucun secret. Il n'entre dans aucun environnement. Ses droits sont en lecture seule. Deux jobs :
+- `lockfile` installe gh-actions-lock v0.5.1. Il contrôle son SHA-256, puis lance `gh actions-lock --verify` (WF-06).
+- `test` installe Bun 1.4.2 au SHA-256 épinglé. Il lance `bun install --frozen-lockfile`, puis `tsc`, puis `bun test` (WF-07).
+
+Les workflows du jour lancent Bun avec `--no-install` : aucun job ne télécharge de paquet.
+
+Le lockfile des actions ne s'écrit jamais à la main. Regénère-le après tout changement d'action :
 
 ```bash
-gh extension install github/gh-actions-lock
+gh extension install github/gh-actions-lock --pin v0.5.1
 gh actions-lock            # écrit .github/workflows/actions.lock
-gh actions-lock --verify   # contrôle
+gh actions-lock --verify   # le contrôle de ci.yml
 ```
 
-Aucun workflow ne lance encore `--verify`.
-
-| Workflow | Créneaux UTC |
+| Workflow | Déclencheur UTC |
 |---|---|
 | `verify` | 02:07, 03:43 et 06:19 |
 | `pay` | dix créneaux de 02:03 à 19:31, listés dans `pay.yml` |
-| `archive` | 02:53, 06:27 et 12:13 |
+| `archive` | 02:53, 06:27 et 12:13. Le créneau de 02:53 commite souvent sur `main` : fais `git pull --rebase` avant de pousser. |
 | `watch` | toutes les 6 h à partir de 03:23 |
+| `ci` | chaque push sur `main`, chaque pull request |
+| `pages` | chaque push sur `main`, puis l'approbation |
 
 Sur un dépôt public, GitHub coupe les crons après 60 jours sans activité. Le job `keepalive` d'`archive` les réactive chaque jour (WF-05). On ignore si cet appel remet le compteur à zéro. Un workflow coupé à la main reste coupé.
 
 ### 2.13 Journal du devnet
 
-Premier passage le 2026-12-08, de 14 h 05 à 14 h 15. `solana-verify` n'a pas servi : Docker est arrêté et le dépôt est privé. On a donc comparé les octets à chaque étape.
+Premier passage le 2026-12-08, de 14 h 05 à 14 h 15. On a comparé les octets à chaque étape.
 
 | Étape | Résultat | Preuve |
 |---|---|---|
@@ -342,7 +359,7 @@ Premier passage le 2026-12-08, de 14 h 05 à 14 h 15. `solana-verify` n'a pas se
 | 2.8 Relance | `already-paid` | `State` porte `last_paid_day` = 20794 |
 | `watch` | `ok`, aucune alerte | sortie en 0 |
 
-Premiers runs GitHub, lancés à la main sur le dépôt privé vers 14 h 25 :
+Premiers runs GitHub, lancés à la main vers 14 h 25, quand le dépôt était encore privé :
 
 | Workflow | Conclusion | Sortie |
 |---|---|---|
@@ -352,7 +369,24 @@ Premiers runs GitHub, lancés à la main sur le dépôt privé vers 14 h 25 :
 
 Les crons `watch` de 15:23 et 21:23 UTC lèvent la même alerte le 8 décembre. Elle cesse à 02:00 UTC, quand la fenêtre passe au jour 20795.
 
-Le gagnant est le deployer : on n'a pas créé de clé de plus. Le rapport vient du mode fichiers (`make-day.ts` puis `--links`), pas d'Arweave. Il reste les étapes 2.5, 2.9 à 2.12, puis un jour payé depuis des dépôts Arweave.
+Le gagnant est le deployer : on n'a pas créé de clé de plus. Le rapport vient du mode fichiers (`make-day.ts` puis `--links`), pas d'Arweave.
+
+Suite du 2026-12-08, sur le Mac :
+
+| Étape | Résultat |
+|---|---|
+| 2.2 Build Docker | `solana-verify build` a produit le binaire vérifiable. Il devient le binaire de référence pour déployer. |
+| Upgrade | Le programme devnet tourne sur ce binaire. Son hash exécutable est `3799f167…`. |
+| 2.5 PDA | `verify-from-repo` a écrit la PDA de vérification `5aswp5D5…`. |
+| 2.5 Jobs OtterSec | Chaque `remote submit-job` a échoué côté serveur : 504, puis 503. Aucun log n'est revenu. La vérification publique reste à faire. |
+| 2.10 Gel | Gel répété sur le programme jetable `G1Fs52uh…`. `solana program show` lit `authority: none`. |
+| 2.12 Automates | Le dépôt est public. Les six workflows tournent. L'environnement `pay` porte le secret. `pages` attend l'approbation de Sébastien. |
+
+Il reste :
+1. Relancer `remote submit-job` quand le serveur d'OtterSec répond, puis lire le job.
+2. Supprimer le secret de dépôt `BATON_RESULT_KEY_DEVNET` (§1.3).
+3. Fermer les buffers (2.11).
+4. Payer un jour depuis des dépôts Arweave.
 
 ## 3. Mainnet
 
@@ -493,10 +527,11 @@ Le voleur peut faire une rotation vers une clé à lui. Il tient les deux signat
 | Signe | Cause probable | Action |
 |---|---|---|
 | `pay.ts` : `no-winner` | aucune partie payable | Rien. La cagnotte passe au lendemain. |
+| `pay.ts` ou `watch` : `saturated` | plus de 10 000 items dans le jour | §5.5. Personne n'est payé. |
 | `watch` : `unpaid` | cron en retard, coupé ou en échec | Lire le run `pay`, puis paiement manuel (§4). |
-| `watch` : `incomplete` | gateway en retard ou listing tronqué | Relancer `verify` plus tard. Sinon, §5.5. |
+| `watch` : `incomplete` | gateway en retard ou listing tronqué. Sur un jour payé, `watch` ne compare alors pas le paiement. | Relancer `verify` plus tard. Sinon, §5.5. |
 | `watch` : `low-balance` | clé résultat sous 0,05 SOL | (tx) `solana transfer <CLE_RESULTAT> 0.05 --from "$D/deployer.json" -u devnet` |
-| `watch` : `payment-not-found` | paiement hors des 10 dernières transactions de `State` | `solana transaction-history "$STATE" -u devnet --limit 50`. Fausse alerte probable (CHAIN-06). |
+| `watch` : `payment-not-found` | paiement hors des 1 000 dernières transactions de `State` | `solana transaction-history "$STATE" -u devnet --limit 2000` |
 | `watch` : `report-mismatch` | rapport d'un autre jour | Relancer avec le bon jour. |
 | crons arrêtés | règle des 60 jours | `gh workflow enable pay.yml --repo Bombu2026/baton`. Pareil pour les trois autres. |
 
@@ -511,12 +546,15 @@ Ce qui est corrigé :
 - Une gateway en retard répond `behind`.
 - Des parties au score impossible ne bloquent plus le rejeu (V2). Le budget couvre toutes les parties restées en lice.
 
+- Une partie listée par une seule gateway ne compte que si un rejeu l'a trouvée valide (STORAGE-VERIFIER-01 et 02). Un faux jamais rejoué ne bloque plus le paiement.
+- Un nœud qu'aucune gateway ne sait lire rend le jour incomplet et se nomme `unreadable` dans `source.rejected` (STORAGE-VERIFIER-03).
+
 Ce qui reste ouvert :
-- 10 001 dépôts faits pendant le jour bloquent encore le paiement. Le rapport sort avec `complete=false`. `pay.ts` refuse alors de payer.
-- Une gateway peut encore écarter ou retarder une partie (V3). La moitié vérificateur de la parade manque.
+- 10 001 dépôts faits pendant le jour saturent le listing. Le rapport sort avec `blocked: "saturated"` et un digest fixe. Personne n'est payé. `pay.ts` répond `saturated` en sortie 0. `watch` lève l'alerte `saturated`. `archive` garde le rapport.
+- Une gateway peut encore bloquer un jour quand l'écart entre gateways peut changer le payé (V3). Le jour reste incomplet et n'est pas payé.
 
 Que faire :
-1. Lis `complete` et les désaccords entre gateways dans le rapport.
+1. Lis `complete`, `blocked` et les désaccords entre gateways dans le rapport.
 2. Si une gateway est en retard, relance `verify` une heure plus tard.
 3. Si le listing est saturé, aucune parade manuelle n'existe. Personne ne tranche à la place du vérificateur. Le jour expire et la cagnotte passe au lendemain.
 4. Annonce l'incident avec le nombre de dépôts et leurs blocs.
@@ -529,27 +567,19 @@ Le canal n'est pas encore fixé. Une annonce donne le jour, la cause, les signat
 
 ## 6. Défauts ouverts
 
-Ils viennent de la revue du 2026-12-08. Les défauts corrigés n'y figurent plus :
-- contrat et scripts : RUST-SBF-01 et CHAIN-01 ;
-- vérificateur et site : V2, V4 et V6. Le site prend le sel du programme de son réseau (`apps/site/src/services/app-salt.ts`) ;
-- workflows : WF-04 et WF-05, avec leurs tests dans `scripts/chain/test/`.
+État au 2026-12-08 au soir. Seuls les défauts encore ouverts figurent ici. Le code et ses tests portent les corrections. Le journal git les date.
 
 | Id | Gravité | Défaut | Parade d'ici là |
 |---|---|---|---|
-| V1, WF-01 | CRITICAL, HIGH | 10 001 dépôts faits dans le jour bloquent le paiement | §5.5 |
-| V3 | HIGH | une gateway peut écarter une partie | relance, puis annonce |
-| V5 | HIGH | `@baton/games` n'exporte pas `calendar` : le jeu suit la rotation | aucun jeu ni règle changé |
-| WF-03 | LOW | clé résultat en secret de dépôt, sans environnement | devnet seulement tant que le dépôt est privé |
-| WF-06 | LOW | `actions.lock` absent et non vérifié | §2.12 |
-| WF-07 | LOW | Bun tourne en CI sans `node_modules` ni `--no-install` | à corriger avant le mainnet |
-| CHAIN-02 | LOW | un mint ou un programme peut être payé | contrôle manuel (§2.8) |
-| CHAIN-03 | LOW | une clé passée en valeur s'affiche | toujours un chemin |
-| CHAIN-04 | LOW | `already-paid` sans signature après une course perdue | lire `State` |
-| CHAIN-05 | LOW | rapport sans `network` accepté partout | contrôle manuel (§2.8) |
-| CHAIN-06 | LOW | `watch` ne lit que 10 transactions de `State` | `solana transaction-history` |
-| V7 | LOW | la sortie `--arweave` varie : le `list=` du mémo est invérifiable | à corriger |
-| V8 | LOW | `pay` accepte un rapport `--links` sur devnet et mainnet | `--arweave` seulement |
-| POT-01 | LOW | la garde de compilation ignore les constantes dérivées | `cargo test` vert avant tout build |
+| V1, WF-01 | CRITICAL, HIGH | 10 001 dépôts dans le jour saturent le listing. Personne n'est payé ce jour-là. La cagnotte passe au lendemain. | §5.5. La parade de fond attend la décision de Sébastien : une voie pour les joueurs connus, ou des dépôts payants. |
+| V3 (résidu) | MEDIUM | Une seule gateway peut bloquer un jour quand l'écart entre gateways peut changer le payé. Le jour reste incomplet et n'est pas payé. | relancer `verify`, puis annoncer (§5.4) |
+| CI-01, WF-03 | LOW | Le secret de dépôt `BATON_RESULT_KEY_DEVNET` existe encore. Une rotation posée au niveau du dépôt n'atteindrait pas `sign`. | le supprimer depuis le Mac (§1.3). Le proxy de la session cloud refuse l'API des secrets. |
+| CI-02 | LOW | Aucune règle ne protège `main`. Qui peut pousser sur `main` peut lancer `sign`, donc la clé résultat devnet. | Sébastien seul a l'écriture. Une règle casserait `archive` (CI-03, §2.12). Pour le mainnet, la clé résultat sort de GitHub ou `archive` commite ailleurs. |
+| P1 | LOW | `bombu2026.github.io` est une seule origine pour tous les sites du compte. La clé invitée du site devnet est dans `localStorage`. Un autre site du compte pourrait la lire. | aucun autre site du compte ne lance de script. Le mainnet aura sa propre origine. |
+| SITE-02 | LOW | Le trafic honnête d'un jour chargé peut approcher le seuil de 10 000 dépôts. | suivre le nombre d'items listés par `verify` |
+| POT-01 | LOW | La garde de compilation ne lie pas les constantes dérivées au programme. | `build.sh` lance `constants_derivation.rs` avant tout build. `cargo test` vert avant tout build (§3.2). |
 | POT-02 | LOW | un `rotate` à nonce durable reste valide | jamais de nonce durable |
 | RUST-SBF-02 | LOW | `Rent::try_minimum_balance` compile du flottant logiciel | `init` passe en 1 561 CU |
 | Sel du site | LOW | les parties jouées avant le changement de sel ne se rejouent plus et disparaissent du classement local | vider le stockage du site dans le navigateur de test |
+
+SITE-03, SITE-04 et SITE-05 ne sont définis nulle part dans le dépôt. Personne ne les a contrôlés.
