@@ -93,6 +93,14 @@ describe("archive.yml: settle", () => {
     expect(decide(b).output).toBe("status=skip\n");
   });
 
+  test("archives a saturated day: its report is a verdict, the same bytes for anyone", () => {
+    const b = box();
+    writeFileSync(join(b.temp, "archive", "result.json"), report({ blocked: "saturated", payable: null, complete: false, source: { complete: false, saturated: true } }));
+    const outcome = decide(b);
+    expect(outcome.code).toBe(0);
+    expect(outcome.output).toBe("status=archive\n");
+  });
+
   test("skips, with a warning, a day the gateways did not list to the end", () => {
     const b = box();
     writeFileSync(join(b.temp, "archive", "result.json"), report({ source: { complete: false } }));

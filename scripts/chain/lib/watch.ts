@@ -16,6 +16,7 @@ export type AlertCode =
   | "report-mismatch"
   | "unpaid"
   | "incomplete"
+  | "saturated"
   | "payment-not-found"
   | "payment-mismatch"
   | "paid-without-winner";
@@ -45,15 +46,16 @@ export type WatchOutcome = { readonly code: 0 | 1; readonly output: WatchOutput 
 
 const alert = (code: AlertCode, message: string): Alert => ({ code, message });
 
+const notFoundAlert = (day: bigint): Alert =>
+  alert("payment-not-found", `day ${day} is paid but no pay of it is in the history of State since its window opened (${MAX_HISTORY_SIGNATURES} transactions at most)`);
+const incompleteAlert = (day: bigint): Alert => alert("incomplete", `the verifier could not settle day ${day}: claims skipped or a gateway cut short`);
+
 type DayCheck = { readonly alerts: readonly Alert[]; readonly payment: string | null };
 
 async function checkPayment(deps: WatchDeps, request: WatchRequest, report: VerifierReport): Promise<DayCheck> {
   const { config, day } = request;
   const payment = await findPayment(deps.history, config, addressToBase58(config.state), day);
-  if (payment === null) {
-    const message = `day ${day} is paid but no pay of it is in the history of State since its window opened (${MAX_HISTORY_SIGNATURES} transactions at most)`;
-    return { alerts: [alert("payment-not-found", message)], payment: null };
-  }
+  if (payment === null) return { alerts: [notFoundAlert(day)], payment: null };
   const found = (alerts: readonly Alert[]): DayCheck => ({ alerts, payment: payment.signature });
   if (report.payable === null) return found([alert("paid-without-winner", `day ${day} was paid by ${payment.signature} while the verifier names no payable run`)]);
   const winner = parseWinner(report.payable.wallet);
@@ -69,6 +71,14 @@ async function checkPayment(deps: WatchDeps, request: WatchRequest, report: Veri
   ]);
 }
 
+// A paid day the verifier could not read to the end this time: its payment is found, never compared
+// with a ranking that may lack the payable run (W1).
+async function paidUnread(deps: WatchDeps, request: WatchRequest): Promise<DayCheck> {
+  const { config, day } = request;
+  const payment = await findPayment(deps.history, config, addressToBase58(config.state), day);
+  return payment === null ? { alerts: [notFoundAlert(day), incompleteAlert(day)], payment: null } : { alerts: [incompleteAlert(day)], payment: payment.signature };
+}
+
 async function checkDay(deps: WatchDeps, request: WatchRequest, lastPaidDay: bigint): Promise<DayCheck> {
   const { report, day } = request;
   if (report === null) return { alerts: [], payment: null };
@@ -76,12 +86,13 @@ async function checkDay(deps: WatchDeps, request: WatchRequest, lastPaidDay: big
   if (request.cluster !== "local" && report.network !== null && report.network !== request.cluster) {
     return { alerts: [alert("report-mismatch", `the verifier report is for ${report.network}, not ${request.cluster}`)], payment: null };
   }
-  if (lastPaidDay === day) return checkPayment(deps, request, report);
+  if (lastPaidDay === day) return report.complete || report.saturated ? checkPayment(deps, request, report) : paidUnread(deps, request);
   if (lastPaidDay > day || deps.now() < closingTime(day) + WATCH_DELAY_SECONDS) return { alerts: [], payment: null };
   return {
     alerts: [
       ...(report.payable === null ? [] : [alert("unpaid", `day ${day} is not paid at C + 3 h while the verifier names ${report.payable.wallet}`)]),
-      ...(report.complete ? [] : [alert("incomplete", `the verifier could not settle day ${day}: claims skipped or a gateway cut short`)]),
+      ...(report.saturated ? [alert("saturated", `day ${day} holds over 10,000 items: nobody is paid, the pot rolls over`)] : []),
+      ...(report.complete || report.saturated ? [] : [incompleteAlert(day)]),
     ],
     payment: null,
   };

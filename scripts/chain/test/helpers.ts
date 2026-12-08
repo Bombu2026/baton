@@ -56,6 +56,8 @@ export type ReportFields = {
   readonly digest?: string;
   /** What the verifier prints with --links DIR: no network, no source. */
   readonly files?: boolean;
+  /** The fixed report of a day over 10,000 items: no winner, nobody paid. */
+  readonly saturated?: boolean;
 };
 
 // What `bun packages/verifier/src/cli.ts --arweave` prints, typed by the verifier itself: the
@@ -78,8 +80,19 @@ export function arweaveReport(fields: ReportFields = {}): ArweaveReport {
     links: { accepted: [], rejected: [], ignored: [] },
     source: { complete: fields.sourceComplete ?? true, gateways: [], rejected: [], disagreements: [] },
     digest: fields.digest ?? DIGEST,
+    ...(fields.saturated === true ? SATURATED : {}),
   };
 }
+
+const SATURATED = {
+  blocked: "saturated",
+  winner: null,
+  payable: null,
+  complete: false,
+  ranking: [],
+  replays: 0,
+  source: { complete: false, saturated: true, gateways: [], rejected: [], disagreements: [], contested: [] },
+} as const;
 
 // `network` may be set to a value the verifier never prints, to test the refusal.
 export function reportBytes(fields: ReportFields = {}): Uint8Array {

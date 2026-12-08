@@ -105,6 +105,19 @@ describe("runWatch", () => {
     expect(out.output.alerts[0]!.message).toContain("digest");
   });
 
+  test("a saturated day past C + 3 h is named as such, not as incomplete", async () => {
+    const s = await setup();
+    expect(codes(await watch(s, C_PLUS_3H, reportOf(s, { saturated: true })))).toEqual(["saturated"]);
+  });
+
+  test("a paid day the gateways no longer list to the end is incomplete, not paid without a winner", async () => {
+    const s = await setup();
+    await payNormally(s, reportOf(s));
+    const out = await watch(s, C_PLUS_3H, reportOf(s, { wallet: null, sourceComplete: false }));
+    expect(codes(out)).toEqual(["incomplete"]);
+    expect(out.output.payment).not.toBeNull();
+  });
+
   test("paid while the verifier names nobody: alert", async () => {
     const s = await setup();
     await payNormally(s, reportOf(s));

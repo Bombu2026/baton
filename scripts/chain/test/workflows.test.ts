@@ -446,6 +446,24 @@ describe("pay: the signing step", () => {
   });
 });
 
+describe("verify", () => {
+  // The line the run logs: the filter of its jq call, run on reports the verifier writes.
+  const logLine = (report: unknown): unknown => {
+    const run = (workflow("verify.yml").jobs?.verify?.steps ?? []).map((step) => step.run ?? "").find((text) => text.includes("jq -c")) ?? "";
+    const filter = /jq -c '([^']+)'/.exec(run)?.[1] ?? "";
+    const jq = Bun.spawnSync(["jq", "-c", filter], { stdin: new TextEncoder().encode(JSON.stringify(report)) });
+    if (jq.exitCode !== 0) throw new Error(`jq ${filter}: ${jq.stderr.toString()}`);
+    return JSON.parse(jq.stdout.toString());
+  };
+  const report = { day: 20_795, network: "devnet", complete: true, payable: { id: "r", wallet: "w" }, digest: "d", source: { complete: true } };
+
+  test("logs a day as complete only when the ranking and the gateways both are, as pay reads it", () => {
+    expect(logLine(report)).toEqual({ day: 20_795, network: "devnet", complete: true, blocked: null, payable: "w", digest: "d" });
+    expect(logLine({ ...report, source: { complete: false } })).toMatchObject({ complete: false });
+    expect(logLine({ ...report, complete: false, payable: null, blocked: "saturated" })).toMatchObject({ complete: false, blocked: "saturated", payable: null });
+  });
+});
+
 describe("ci", () => {
   const w = workflow("ci.yml");
   const runsOf = (job: string): string[] => (w.jobs?.[job]?.steps ?? []).flatMap((step) => (step.run === undefined ? [] : [step.run.trim()]));

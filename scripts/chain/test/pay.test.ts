@@ -84,6 +84,23 @@ describe("runPay: nothing to send", () => {
     expect(s.chain.ledger.potBalance).toBe(POT);
   });
 
+  test("a saturated day is a verdict: exit 0 with saturated and no transaction, the pot rolls over", async () => {
+    const s = await setup();
+    const out = await runPay(deps(s).deps, request(s, { saturated: true }));
+    expect([out.code, out.output.status]).toEqual([0, "saturated"]);
+    expect(s.chain.count("getLatestBlockhash")).toBe(0);
+    expect(s.chain.ledger.potBalance).toBe(POT);
+  });
+
+  test("a report blocked for another reason, or saturated with a payable run, is refused", () => {
+    const tamper = (change: Readonly<Record<string, unknown>>): string => {
+      const parsed = parseVerifierReport(new TextEncoder().encode(JSON.stringify({ ...JSON.parse(new TextDecoder().decode(reportBytes({ wallet: "Wallet1" }))), ...change })));
+      return parsed.ok ? "ok" : parsed.error;
+    };
+    expect(tamper({ blocked: "spam" })).toBe("blocked must be null or saturated");
+    expect(tamper({ blocked: "saturated" })).toBe("a saturated report names no payable run");
+  });
+
   test("invalid winner: bad base58 or off-curve, exit 1 before any transaction", async () => {
     const s = await setup();
     const bad = await runPay(deps(s).deps, request(s, { wallet: "0OIl0OIl0OIl0OIl0OIl0OIl0OIl0OIl" }));

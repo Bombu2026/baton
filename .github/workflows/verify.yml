@@ -64,7 +64,7 @@ jobs:
             echo "::error::the verifier stopped with exit $code"
             exit "$code"
           fi
-          jq -c '{day, network, complete, payable: (.payable.wallet // null), digest}' "$RUNNER_TEMP/verify/result.json"
+          jq -c '{day, network, complete: (.complete and (.source == null or .source.complete)), blocked, payable: (.payable.wallet // null), digest}' "$RUNNER_TEMP/verify/result.json"
       - uses: actions/upload-artifact@v7.0.2
         with:
           name: verifier-${{ steps.pick.outputs.network }}-${{ steps.pick.outputs.day }}

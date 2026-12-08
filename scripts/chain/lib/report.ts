@@ -13,6 +13,8 @@ export type VerifierReport = {
   readonly origin: "arweave" | "files";
   /** `complete` of the ranking, and `source.complete` with --arweave: false means do not pay. */
   readonly complete: boolean;
+  /** The day holds over 10,000 items: the verifier names nobody, and that is its verdict. */
+  readonly saturated: boolean;
   readonly digest: string;
   readonly payable: PayableRun | null;
   /** base64url SHA-256 of the file bytes, as published: anyone with the file recomputes it. */
@@ -44,6 +46,12 @@ function completeOf(report: Json): Result<boolean, string> {
   return ok(report.complete && report.source.complete);
 }
 
+function saturatedOf(report: Json): Result<boolean, string> {
+  if (report.blocked === undefined || report.blocked === null) return ok(false);
+  if (report.blocked !== "saturated") return err("blocked must be null or saturated");
+  return report.payable === null ? ok(true) : err("a saturated report names no payable run");
+}
+
 function networkOf(value: unknown): Result<VerifierReport["network"], string> {
   if (value === undefined) return ok(null);
   return value === "devnet" || value === "mainnet" ? ok(value) : err("network must be devnet or mainnet");
@@ -67,8 +75,10 @@ export function parseVerifierReport(bytes: Uint8Array): Result<VerifierReport, s
   if (!network.ok) return network;
   const payable = payableOf(parsed.payable);
   if (!payable.ok) return payable;
+  const saturated = saturatedOf(parsed);
+  if (!saturated.ok) return saturated;
   const origin = parsed.source === undefined ? "files" : "arweave";
-  return ok({ day, network: network.value, origin, complete: complete.value, digest, payable: payable.value, listId: base64UrlEncode(sha256(bytes)) });
+  return ok({ day, network: network.value, origin, complete: complete.value, saturated: saturated.value, digest, payable: payable.value, listId: base64UrlEncode(sha256(bytes)) });
 }
 
 // The winner as the pot will pay it: base58 of 32 bytes, written canonically (the text the

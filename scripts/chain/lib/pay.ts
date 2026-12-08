@@ -36,6 +36,7 @@ export type PayStatus =
   | "paid"
   | "already-paid"
   | "no-winner"
+  | "saturated"
   | "too-early"
   | "too-late"
   | "empty-pot"
@@ -52,7 +53,7 @@ export type PayStatus =
   | "expired";
 
 // Exit 0: done, or nothing to do now. Exit 1: a refusal or a failure someone must look at.
-const SETTLED: ReadonlySet<PayStatus> = new Set(["paid", "already-paid", "no-winner", "too-early", "too-late", "empty-pot", "ready", "dry-run"]);
+const SETTLED: ReadonlySet<PayStatus> = new Set(["paid", "already-paid", "no-winner", "saturated", "too-early", "too-late", "empty-pot", "ready", "dry-run"]);
 
 export type PayOutput = {
   readonly status: PayStatus;
@@ -136,6 +137,7 @@ export async function runPay(deps: PayDeps, request: PayRequest): Promise<PayOut
   if (isPaid(pot.lastPaidDay, request.day)) return done("already-paid");
   const position = windowPosition(request.day, deps.now());
   if (position !== "open") return done(position);
+  if (request.report.saturated) return done("saturated", { detail: "the day holds over 10,000 items: nobody is paid, the pot rolls over" });
   if (!request.report.complete) return done("incomplete", { detail: "the verifier skipped claims or a gateway did not list to the end" });
   const payable = request.report.payable;
   if (payable === null) return done("no-winner");
