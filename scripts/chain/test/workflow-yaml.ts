@@ -5,6 +5,7 @@ import { join } from "node:path";
 export const ROOT = join(import.meta.dir, "../../..");
 export const WORKFLOW_DIR = join(ROOT, ".github/workflows");
 export const ACTION_DIR = join(ROOT, ".github/actions");
+export const LOCKFILE = join(WORKFLOW_DIR, "actions.lock");
 
 export type Json = Readonly<Record<string, unknown>>;
 export interface Step {
@@ -24,12 +25,27 @@ export interface Job {
   readonly needs?: unknown;
   readonly if?: unknown;
   readonly uses?: unknown;
+  readonly environment?: unknown;
 }
 export interface Workflow {
   readonly on?: unknown;
   readonly permissions?: unknown;
   readonly concurrency?: unknown;
   readonly jobs?: Readonly<Record<string, Job>>;
+}
+
+/** One action of .github/workflows/actions.lock, keyed `owner/repo@ref`. */
+export interface LockedAction {
+  readonly ref?: string;
+  readonly commit?: string;
+  readonly owner_id?: number;
+  readonly repo_id?: number;
+  readonly uses?: readonly string[];
+}
+export interface Lockfile {
+  readonly version?: string;
+  readonly workflows?: Readonly<Record<string, readonly string[]>>;
+  readonly dependencies?: Readonly<Record<string, LockedAction>>;
 }
 
 export const readText = (path: string): string => readFileSync(path, "utf8");
@@ -50,4 +66,10 @@ export function triggersOf(w: Workflow): string[] {
   return w.on !== null && typeof w.on === "object" ? Object.keys(w.on) : [];
 }
 
+/** The settings of one trigger: null for `on: push` or `push:` left empty. */
+export function triggerConfig(w: Workflow, trigger: string): unknown {
+  return w.on !== null && typeof w.on === "object" && !Array.isArray(w.on) ? ((w.on as Json)[trigger] ?? null) : null;
+}
+
 export const scheduledFiles = (): string[] => workflowFiles().filter((file) => triggersOf(workflow(file)).includes("schedule"));
+export const readLockfile = (): Lockfile => Bun.YAML.parse(readText(LOCKFILE)) as Lockfile;

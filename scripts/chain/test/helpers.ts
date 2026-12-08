@@ -1,4 +1,17 @@
-import { clusterConfig, createRpcClient, customClusterConfig, signerFromSecretKey, type ClusterConfig, type RpcClient, type Signer } from "@baton/chain";
+import {
+  addressFromBase58,
+  clusterConfig,
+  compileLegacyMessage,
+  createRpcClient,
+  createTransaction,
+  customClusterConfig,
+  setComputeUnitLimitInstruction,
+  signerFromSecretKey,
+  signTransaction,
+  type ClusterConfig,
+  type RpcClient,
+  type Signer,
+} from "@baton/chain";
 import { concatBytes } from "@baton/engine";
 import type { ArweaveReport } from "../../../packages/verifier/src/cli-arweave";
 import { closingTime, PAYOUT_DELAY_SECONDS } from "../lib/window";
@@ -41,6 +54,8 @@ export type ReportFields = {
   readonly sourceComplete?: boolean;
   readonly network?: string;
   readonly digest?: string;
+  /** What the verifier prints with --links DIR: no network, no source. */
+  readonly files?: boolean;
 };
 
 // What `bun packages/verifier/src/cli.ts --arweave` prints, typed by the verifier itself: the
@@ -68,7 +83,9 @@ export function arweaveReport(fields: ReportFields = {}): ArweaveReport {
 
 // `network` may be set to a value the verifier never prints, to test the refusal.
 export function reportBytes(fields: ReportFields = {}): Uint8Array {
-  const report = { ...arweaveReport(fields), ...(fields.network === undefined ? {} : { network: fields.network }) };
+  const full = { ...arweaveReport(fields), ...(fields.network === undefined ? {} : { network: fields.network }) };
+  const { network: _network, source: _source, ...files } = full;
+  const report = fields.files === true ? files : full;
   return new TextEncoder().encode(`${JSON.stringify(report, null, 2)}\n`);
 }
 
@@ -81,4 +98,16 @@ export function recordingSleep(): SleepLog {
 
 export function rpcOf(chain: FakeChain, sleep: (ms: number) => Promise<void>): RpcClient {
   return createRpcClient({ url: "http://127.0.0.1:8899", fetch: chain.fetch, sleep, random: () => 0.5 });
+}
+
+// `count` transactions that list State as a read-only key and do nothing: anyone can send them.
+export async function touchState(chain: FakeChain, count: number): Promise<void> {
+  const payer = await newSigner();
+  const { blockhash } = await rpcOf(chain, recordingSleep().sleep).getLatestBlockhash();
+  for (let i = 0; i < count; i++) {
+    const noop = { ...setComputeUnitLimitInstruction(200_000 + i), accounts: [{ address: chain.config.state, signer: false, writable: false }] };
+    const tx = await signTransaction(createTransaction(compileLegacyMessage(payer.address, [noop], addressFromBase58(blockhash))), [payer]);
+    const failure = await chain.land(tx);
+    if (failure !== null) throw new Error(`touchState: ${JSON.stringify(failure)}`);
+  }
 }

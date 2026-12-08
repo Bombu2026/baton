@@ -132,6 +132,12 @@ describe('yesterdayWinner', () => {
     expect(await yesterdayWinner(leaderboard, '2026-12-08')).toEqual({ wallet: null, score: 2400 });
   });
 
+  test('names nobody for a saturated day: the pot paid nobody', async () => {
+    const saturated: DayBoard = { ...BOARD, source: 'saturated', entries: BOARD.entries.map((item) => ({ ...item, payable: false })) };
+
+    expect(await yesterdayWinner(fakeLeaderboard([], { '2026-12-07': saturated }), '2026-12-08')).toBeNull();
+  });
+
   test('returns null when yesterday has no run', async () => {
     expect(await yesterdayWinner(fakeLeaderboard([], {}), '2026-12-08')).toBeNull();
   });

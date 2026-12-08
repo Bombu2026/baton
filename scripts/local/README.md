@@ -8,7 +8,7 @@ Ces scripts rejouent le système de bout en bout sur un validateur local. Rien n
 BATON_LOCAL_DIR=/chemin/de/travail bun scripts/local/rehearse.ts
 ```
 
-Comptez une minute. Le script remet le ledger à zéro cinq fois. Il arrête toujours le validateur à la fin. Il efface aussi les clés jetables du dossier de travail. Les preuves vont dans `$BATON_LOCAL_DIR/evidence/` : `outcomes.json` pour les verdicts, `phases.json` pour les transactions.
+Comptez une minute. Le script remet le ledger à zéro cinq fois. La phase 5 joue j, puis i. Il arrête toujours le validateur à la fin. Il efface aussi les clés jetables du dossier de travail. Les preuves vont dans `$BATON_LOCAL_DIR/evidence/` : `outcomes.json` pour les verdicts, `phases.json` pour les transactions.
 
 Variables :
 - `BATON_LOCAL_DIR` : le dossier de travail (ledger, jours, preuves). Par défaut `$TMPDIR/baton-local`.
@@ -62,6 +62,7 @@ Le don passe par `spl-token transfer --fund-recipient` vers l'adresse de `Pot`. 
 | g | `watch.ts` sur l'état final : aucune alerte. Avec le rapport d'un autre gagnant : `payment-mismatch`. |
 | h | Déploiement puis gel d'un programme jetable, SIMD-0500 actif. |
 | i | Un tiers envoie 0,00089088 SOL à l'ATA du gagnant avant le paiement. L'adresse porte alors un compte du System Program sans données. `pay.ts` paie quand même. L'ATA devient un compte Token-2022 et reçoit toute la cagnotte. |
+| j | J = hier, avec une partie liée au mint de test, puis une autre liée à l'ID du programme. Les deux adresses sont sur la courbe : le vérificateur les nomme `payable`. `pay.ts` répond `invalid-winner` (exit 1) avant toute signature. `State`, la cagnotte et la clé résultat ne bougent pas (CHAIN-02). |
 
 Le chargement au genesis saute les contrôles du loader. Le scénario h passe donc par `solana program deploy`, puis `set-upgrade-authority --final`.
 

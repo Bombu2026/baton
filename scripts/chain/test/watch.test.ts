@@ -6,7 +6,8 @@ import { parseVerifierReport, type VerifierReport } from "../lib/report";
 import { runWatch, type WatchRequest } from "../lib/watch";
 import { closingTime } from "../lib/window";
 import { FakeChain } from "./fake-chain";
-import { DAY, newSigner, recordingSleep, reportBytes, rpcOf, testKeys, WINDOW_OPEN, type ReportFields, type TestKeys } from "./helpers";
+import type { ClusterName } from "../lib/cluster";
+import { DAY, newSigner, recordingSleep, reportBytes, rpcOf, testKeys, touchState, WINDOW_OPEN, type ReportFields, type TestKeys } from "./helpers";
 
 const POT = 5_000_000n;
 const C_PLUS_3H = closingTime(DAY) + 3n * 3600n;
@@ -32,19 +33,20 @@ function reportOf(s: Setup, fields: ReportFields = {}): VerifierReport {
   return parsed.value;
 }
 
-function watch(s: Setup, now: bigint, report: VerifierReport | null) {
+function watch(s: Setup, now: bigint, report: VerifierReport | null, cluster: ClusterName = "local") {
   const { sleep } = recordingSleep();
   const rpc = rpcOf(s.chain, sleep);
   const history = createHistoryReader({ url: "http://127.0.0.1:8899", fetch: s.chain.fetch, sleep });
-  const request: WatchRequest = { cluster: "local", config: s.keys.config, day: DAY, report, minLamports: 50_000_000n };
+  const request: WatchRequest = { cluster, config: s.keys.config, day: DAY, report, minLamports: 50_000_000n };
   return runWatch({ rpc, history, now: () => now }, request);
 }
 
 async function payNormally(s: Setup, report: VerifierReport): Promise<void> {
   const { sleep } = recordingSleep();
+  const history = createHistoryReader({ url: "http://127.0.0.1:8899", fetch: s.chain.fetch, sleep });
   const out = await runPay(
-    { rpc: rpcOf(s.chain, sleep), now: () => s.chain.now, sleep, pollIntervalMs: 0 },
-    { cluster: "local", config: s.keys.config, day: DAY, report, signer: s.keys.result, mode: "send", priceMicroLamports: 1n, maxPriceMicroLamports: 1n, maxBuilds: 1 },
+    { rpc: rpcOf(s.chain, sleep), history, now: () => s.chain.now, sleep, pollIntervalMs: 0 },
+    { cluster: "local", config: s.keys.config, day: DAY, report, signer: s.keys.result, mode: "send", priceMicroLamports: 1n, maxPriceMicroLamports: 1n, maxBuilds: 1, allowFileReport: false },
   );
   expect(out.output.status).toBe("paid");
 }
@@ -142,5 +144,37 @@ describe("runWatch", () => {
   test("a report of another day is refused", async () => {
     const s = await setup();
     expect(codes(await watch(s, C_PLUS_3H, reportOf(s, { day: Number(DAY) + 1 })))).toEqual(["report-mismatch"]);
+  });
+
+  test("a report of another network than the cluster is refused", async () => {
+    const s = await setup();
+    const out = await watch(s, C_PLUS_3H, reportOf(s, { network: "mainnet" }), "devnet");
+    expect(codes(out)).toEqual(["report-mismatch"]);
+    expect(out.output.alerts[0]!.message).toContain("mainnet");
+    expect(codes(await watch(s, C_PLUS_3H, reportOf(s), "devnet"))).toEqual(["unpaid"]);
+  });
+});
+
+describe("runWatch: the history of State (CHAIN-06)", () => {
+  test("a pay followed by 120 transactions that touch State is still found, page after page", async () => {
+    const s = await setup();
+    const report = reportOf(s);
+    await payNormally(s, report);
+    const paid = s.chain.landed[0]!.signature;
+    await touchState(s.chain, 120);
+    const out = await watch(s, C_PLUS_3H + 60n, report);
+    expect(codes(out)).toEqual([]);
+    expect(out.output.payment).toBe(paid);
+    expect(s.chain.count("getSignaturesForAddress")).toBe(2);
+  });
+
+  test("traffic on State older than the window ends the search at once", async () => {
+    const s = await setup();
+    s.chain.now = WINDOW_OPEN - 3_600n;
+    await touchState(s.chain, 5);
+    s.chain.ledger = { ...s.chain.ledger, lastPaidDay: DAY, potBalance: 0n };
+    const out = await watch(s, C_PLUS_3H, reportOf(s));
+    expect(codes(out)).toEqual(["payment-not-found"]);
+    expect([s.chain.count("getSignaturesForAddress"), s.chain.count("getTransaction")]).toEqual([1, 0]);
   });
 });

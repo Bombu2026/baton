@@ -9,6 +9,8 @@ export type PayableRun = { readonly id: string; readonly player: string; readonl
 export type VerifierReport = {
   readonly day: number;
   readonly network: "devnet" | "mainnet" | null;
+  /** "arweave" when the report holds `source`, as `--arweave` prints it; "files" for `--links`. */
+  readonly origin: "arweave" | "files";
   /** `complete` of the ranking, and `source.complete` with --arweave: false means do not pay. */
   readonly complete: boolean;
   readonly digest: string;
@@ -65,7 +67,8 @@ export function parseVerifierReport(bytes: Uint8Array): Result<VerifierReport, s
   if (!network.ok) return network;
   const payable = payableOf(parsed.payable);
   if (!payable.ok) return payable;
-  return ok({ day, network: network.value, complete: complete.value, digest, payable: payable.value, listId: base64UrlEncode(sha256(bytes)) });
+  const origin = parsed.source === undefined ? "files" : "arweave";
+  return ok({ day, network: network.value, origin, complete: complete.value, digest, payable: payable.value, listId: base64UrlEncode(sha256(bytes)) });
 }
 
 // The winner as the pot will pay it: base58 of 32 bytes, written canonically (the text the

@@ -1,0 +1,57 @@
+# Checks every push to main and every pull request: the lockfile of the actions, the types and the
+# tests. A pull request from a fork runs here too, so the workflow holds no secret, no environment
+# and read rights only.
+# `lockfile` runs gh-actions-lock at a pinned release and checks its SHA-256 before running it
+# (finding WF-06). `test` installs the locked dependencies only (finding WF-07). Typecheck and build
+# run under the pinned Bun, not the Node of the runner.
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions: {}
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lockfile:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: Verify actions.lock with gh-actions-lock
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LOCK_VERSION: v0.5.1
+          LOCK_SHA256: 94009f287cfcc046ff371824824c203a8a44c981ca2dac344052744897c29c3a
+        run: |
+          set -euo pipefail
+          gh extension install github/gh-actions-lock --pin "$LOCK_VERSION"
+          bin="${XDG_DATA_HOME:-$HOME/.local/share}/gh/extensions/gh-actions-lock/gh-actions-lock"
+          echo "$LOCK_SHA256  $bin" | sha256sum -c -
+          gh actions-lock --verify --no-interactive
+
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-bun
+      - name: Install the locked dependencies
+        run: bun install --frozen-lockfile
+      - name: Type-check
+        run: bun --bun run typecheck
+      - name: Test
+        run: bun test

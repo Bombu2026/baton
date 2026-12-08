@@ -84,6 +84,25 @@ describe("readDay takes the union of two gateways", () => {
     expect(rawRequests(net.requests)).toEqual([`GET ${GW_A}/raw/${run!.id}`, `GET ${GW_B}/raw/${run!.id}`]);
   });
 
+  test("an item whose /raw fails where it is listed is read from the other gateway, even one that skipped it", async () => {
+    const [run] = await runs(1, 125);
+    const net = fakeNetwork(gateway(GW_A, [{ ...hostedOf(run!, inDay(1)), data: null }]), gateway(GW_B, [hostedOf(run!, inDay(1))], { unlisted: [run!.id] }));
+
+    const source = await readDay(options(net.fetch));
+
+    expect(outcome(source, run!.id)).toBe("accepted");
+    expect(source.complete).toBe(true);
+    expect(rawRequests(net.requests)).toEqual([`GET ${GW_A}/raw/${run!.id}`, `GET ${GW_B}/raw/${run!.id}`]);
+  });
+
+  test("an item no gateway serves stays unavailable, and the day incomplete", async () => {
+    const [run] = await runs(1, 126);
+    const missing = { ...hostedOf(run!, inDay(1)), data: null };
+    const source = await readDay(options(fakeNetwork(gateway(GW_A, [missing]), gateway(GW_B, [missing])).fetch));
+    expect(source.rejected).toEqual([{ id: run!.id, kind: "replay", reason: "unavailable", detail: "http-404" }]);
+    expect(source.complete).toBe(false);
+  });
+
   test("when the gateways place an item in two blocks, the later one counts", async () => {
     const [run] = await runs(1, 130);
     const net = fakeNetwork(gateway(GW_A, [hostedOf(run!, inDay(10, 100))]), gateway(GW_B, [hostedOf(run!, inDay(12, 400))]));
@@ -138,12 +157,25 @@ describe("readDay takes the union of two gateways", () => {
   test("a GraphQL error is named after its status", async () => {
     const net = fakeNetwork(gateway(GW_A, [], { graphqlStatus: 503 }), gateway(GW_B, []));
     const source = await readDay(options(net.fetch));
-    expect(source.gateways[0]).toEqual({ gateway: GW_A, kind: "replay", items: 0, pages: 0, error: "http-503" });
+    expect(source.gateways[0]).toEqual({ gateway: GW_A, kind: "replay", items: 0, pages: 0, error: "http-503", saturated: false, malformed: 0 });
     expect(source.complete).toBe(false);
   });
 });
 
 describe("readDay gives the same answer every time", () => {
+  test("disagreements and rejections name the gateways in the same order whatever the order given (V7)", async () => {
+    const [x, moved, late] = await runs(3, 165);
+    const hostedA = [hostedOf(x!, inDay(1)), hostedOf(moved!, inDay(2)), hostedOf(late!, null)];
+    const hostedB = [hostedOf(moved!, inDay(5)), hostedOf(late!, { height: 99, timestamp: CUTOFF })];
+    const read = (gateways: readonly string[]) => readDay(options(fakeNetwork(gateway(GW_A, hostedA, { ignoreFilter: true }), gateway(GW_B, hostedB, { ignoreFilter: true })).fetch, { gateways }));
+
+    const ab = await read([GW_A, GW_B]);
+    const ba = await read([GW_B, GW_A]);
+
+    expect(JSON.stringify(ba)).toBe(JSON.stringify(ab));
+    expect(ab.gateways.map((g) => g.gateway)).toEqual([GW_A, GW_B, GW_A, GW_B]);
+  });
+
   test("whatever the gateway order, the page size or the order inside a block", async () => {
     const items = await runs(7, 160);
     const hosted = items.map((item, i) => hostedOf(item, inDay(1 + (i % 2))));
@@ -154,6 +186,8 @@ describe("readDay gives the same answer every time", () => {
     );
 
     expect(JSON.stringify(again)).toBe(JSON.stringify(first));
+    const swapped = await readDay(options(fakeNetwork(gateway(GW_A, hosted), gateway(GW_B, hosted)).fetch, { gateways: [GW_B, GW_A] }));
+    expect(JSON.stringify(swapped)).toBe(JSON.stringify(first));
     const { gateways: _a, ...rest } = first;
     const { gateways: _b, ...restShuffled } = shuffled;
     expect(JSON.stringify(restShuffled)).toBe(JSON.stringify(rest));

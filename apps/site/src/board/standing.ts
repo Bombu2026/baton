@@ -42,6 +42,7 @@ const ARCHIVE_LOOKBACK = 1;
 /**
  * The winner of the day before `today`. A settled day from the archive wins; until the pot pays
  * anything, it falls back to yesterday's board: the run the pot would pay, else the top guest run.
+ * A saturated day has no winner.
  */
 export async function yesterdayWinner(leaderboard: Leaderboard, today: Day): Promise<Winner | null> {
   const yesterday = addDays(today, -1);
@@ -49,7 +50,9 @@ export async function yesterdayWinner(leaderboard: Leaderboard, today: Day): Pro
   if (archived !== undefined) {
     return archived.winner === null || archived.score === null ? null : { wallet: archived.winner, score: archived.score };
   }
-  const ranked = rankedEntries(await leaderboard.list(yesterday));
+  const board = await leaderboard.list(yesterday);
+  if (board.source === 'saturated') return null;
+  const ranked = rankedEntries(board);
   const top = ranked.find((entry) => entry.payable) ?? ranked[0];
   return top === undefined ? null : { wallet: top.wallet, score: top.score };
 }

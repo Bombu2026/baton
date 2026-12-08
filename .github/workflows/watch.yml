@@ -33,7 +33,7 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup-bun
@@ -50,7 +50,7 @@ jobs:
             devnet|mainnet) ;;
             *) echo "::error::unknown cluster"; exit 1 ;;
           esac
-          day="$(bun scripts/chain/day.ts payable --day "$INPUT_DAY")"
+          day="$(bun --no-install scripts/chain/day.ts payable --day "$INPUT_DAY")"
           { echo "cluster=$cluster"; echo "day=$day"; } >> "$GITHUB_OUTPUT"
       - name: Settle the day from Arweave
         env:
@@ -60,7 +60,7 @@ jobs:
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/watch"
           code=0
-          bun packages/verifier/src/cli.ts --arweave "$CLUSTER" --day "$DAY" > "$RUNNER_TEMP/watch/result.json" || code=$?
+          bun --no-install packages/verifier/src/cli.ts --arweave "$CLUSTER" --day "$DAY" > "$RUNNER_TEMP/watch/result.json" || code=$?
           if [ "$code" -ge 2 ]; then
             echo "::error::the verifier stopped with exit $code"
             exit "$code"
@@ -71,4 +71,4 @@ jobs:
           DAY: ${{ steps.pick.outputs.day }}
         run: |
           set -euo pipefail
-          bun scripts/chain/watch.ts --cluster "$CLUSTER" --day "$DAY" --result "$RUNNER_TEMP/watch/result.json"
+          bun --no-install scripts/chain/watch.ts --cluster "$CLUSTER" --day "$DAY" --result "$RUNNER_TEMP/watch/result.json"

@@ -18,6 +18,8 @@ import {
   type KeyValueStorage,
 } from './local-store';
 import { createPot } from './pot';
+import { buildItem } from './remote/deposit-build';
+import { fakeArweave } from './remote/fake-arweave';
 import { createSession } from './session';
 import { botShift, DAY, DAY_TEXT, localStack, player } from './test-support';
 
@@ -182,10 +184,11 @@ describe('pot', () => {
 describe('services', () => {
   test('wire every seam on the given storage, with nothing filed yet', async () => {
     const storage = createMemoryStorage();
-    const services = createServices(storage, () => Date.UTC(2026, 11, 7, 12));
+    const services = createServices({ storage, now: () => Date.UTC(2026, 11, 7, 12) });
 
     expect(services.session.localOnly).toBe(true);
     expect(services.leaderboard.localOnly).toBe(true);
+    expect(services.publisher.enabled).toBe(false);
     expect(await services.verifier.lastRun()).toBeNull();
     expect((await services.leaderboard.list(DAY_TEXT)).entries).toEqual([]);
     expect((await services.leaderboard.practice(DAY_TEXT, 'pass-the-baton')).entries).toEqual([]);
@@ -196,7 +199,7 @@ describe('services', () => {
 
   test.skipIf(NETWORK.name !== 'devnet')('sign wallet links with the salt of the devnet pot, as the verifier reads them', async () => {
     const storage = createMemoryStorage();
-    const services = createServices(storage, () => Date.UTC(2026, 11, 7, 12));
+    const services = createServices({ storage, now: () => Date.UTC(2026, 11, 7, 12) });
     const wallet = 'AwiNqyEHaAM6yPzT2stqxEia6UcF7ynfi4uWmumBCrWo';
 
     expect(await services.session.linkWallet(wallet)).toMatchObject({ wallet, scope: 'today' });
@@ -206,5 +209,23 @@ describe('services', () => {
 
     expect([...onDevnet.wallets.values()]).toEqual([wallet]);
     expect(onDevSalt.wallets.size).toBe(0);
+  });
+
+  test('with a remote, wallet links go to Turbo and the board reads the gateways', async () => {
+    const noon = Date.UTC(2026, 11, 7, 12);
+    const arweave = fakeArweave({ now: () => noon });
+    const remote = { network: 'devnet' as const, fetch: arweave.fetch, build: buildItem, powBits: 4 };
+    const services = createServices({ storage: createMemoryStorage(), now: () => noon, remote });
+
+    await services.session.linkWallet('AwiNqyEHaAM6yPzT2stqxEia6UcF7ynfi4uWmumBCrWo');
+    for (let tries = 0; tries < 400 && arweave.items.size === 0; tries++) await Bun.sleep(5);
+    const board = await services.leaderboard.list(DAY_TEXT);
+
+    expect(services.session.localOnly).toBe(false);
+    expect(services.leaderboard.localOnly).toBe(false);
+    expect(services.publisher.enabled).toBe(true);
+    expect(arweave.items.size).toBe(1);
+    expect(board.source).toBe('arweave');
+    expect(arweave.requests.some((request) => request.endsWith('/graphql'))).toBe(true);
   });
 });

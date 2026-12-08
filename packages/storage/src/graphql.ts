@@ -48,6 +48,10 @@ export interface Page {
   /** The cursor of the last edge, or null for an empty page. */
   readonly cursor: string | null;
   readonly hasNextPage: boolean;
+  /** Nodes set aside because a field is missing or of the wrong type. One odd node never sinks the page. */
+  readonly malformed: number;
+  /** The ids of those nodes, for each one whose id still reads. `readDay` needs another gateway to read them. */
+  readonly malformedIds: readonly string[];
 }
 
 export type PageProblem = "graphql-errors" | "bad-shape";
@@ -86,9 +90,12 @@ function tagsOf(value: unknown): Tag[] | null {
   return tags.length === value.length ? tags.map((t) => ({ name: t.name, value: t.value })) : null;
 }
 
+const idOf = (node: unknown): string | null => (isObject(node) && typeof node.id === "string" && ID_PATTERN.test(node.id) ? node.id : null);
+
 // Null when any field is missing or of the wrong type.
 function itemOf(node: unknown): ListedItem | null {
-  if (!isObject(node) || typeof node.id !== "string" || !ID_PATTERN.test(node.id)) return null;
+  const id = idOf(node);
+  if (!isObject(node) || id === null) return null;
   const owner = isObject(node.owner) ? node.owner.key : undefined;
   const size = isObject(node.data) ? sizeOf(node.data.size) : null;
   const tags = tagsOf(node.tags);
@@ -96,7 +103,7 @@ function itemOf(node: unknown): ListedItem | null {
   const anchor = node.anchor === null ? "" : node.anchor;
   if (!isBase64Url(node.signature) || !isBase64Url(owner) || typeof node.recipient !== "string" || typeof anchor !== "string") return null;
   if (size === null || tags === null || block === undefined) return null;
-  return { id: node.id, signature: node.signature, owner, recipient: node.recipient, anchor, tags, size, block };
+  return { id, signature: node.signature, owner, recipient: node.recipient, anchor, tags, size, block };
 }
 
 const hasErrors = (value: unknown): boolean => isObject(value) && Array.isArray(value.errors) && value.errors.length > 0;
@@ -112,7 +119,10 @@ export function parseBlock(value: unknown): Result<BlockRef | null, PageProblem>
   return block === undefined || block === null ? err("bad-shape") : ok(block);
 }
 
-/** Strict reading of one page of `DAY_QUERY`. */
+/**
+ * Reading of one page of `DAY_QUERY`. The page must be one the listing can follow: `bad-shape` otherwise.
+ * A node it cannot read is left out, counted in `malformed` with its id when that reads, and its cursor still followed.
+ */
 export function parsePage(value: unknown): Result<Page, PageProblem> {
   if (hasErrors(value)) return err("graphql-errors");
   const transactions = isObject(value) && isObject(value.data) ? value.data.transactions : undefined;
@@ -121,11 +131,16 @@ export function parsePage(value: unknown): Result<Page, PageProblem> {
   if (typeof hasNextPage !== "boolean") return err("bad-shape");
   const items: ListedItem[] = [];
   let cursor: string | null = null;
+  const malformedIds: string[] = [];
+  let malformed = 0;
   for (const edge of transactions.edges) {
-    const item = isObject(edge) ? itemOf(edge.node) : null;
-    if (item === null || !isObject(edge) || typeof edge.cursor !== "string") return err("bad-shape");
-    items.push(item);
+    if (!isObject(edge) || typeof edge.cursor !== "string") return err("bad-shape");
+    const item = itemOf(edge.node);
+    const id = item === null ? idOf(edge.node) : null;
+    if (item !== null) items.push(item);
+    else malformed += 1;
+    if (id !== null) malformedIds.push(id);
     cursor = edge.cursor;
   }
-  return ok({ items, cursor, hasNextPage });
+  return ok({ items, cursor, hasNextPage, malformed, malformedIds });
 }

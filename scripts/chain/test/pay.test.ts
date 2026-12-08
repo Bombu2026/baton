@@ -1,8 +1,22 @@
 import { describe, expect, test } from "bun:test";
-import { addressToBase58, associatedTokenAddress, clusterConfig, transactionFromBase64, type Signer } from "@baton/chain";
+import {
+  addressFromBase58,
+  addressToBase58,
+  associatedTokenAddress,
+  buildPayTransaction,
+  clusterConfig,
+  PROGRAM_IDS,
+  signTransaction,
+  transactionFromBase64,
+  transactionId,
+  type Signer,
+} from "@baton/chain";
+import type { ClusterName } from "../lib/cluster";
+import { createHistoryReader } from "../lib/history";
+import { payMemo } from "../lib/memo";
 import { runPay, type PayMode, type PayRequest } from "../lib/pay";
 import { parseVerifierReport } from "../lib/report";
-import { FakeChain } from "./fake-chain";
+import { FakeChain, type RawAccount } from "./fake-chain";
 import { DAY, newSigner, recordingSleep, reportBytes, rpcOf, testKeys, WINDOW_OPEN, type ReportFields, type TestKeys } from "./helpers";
 
 const POT = 1_000_000_000n;
@@ -16,12 +30,14 @@ async function setup(ledger: { lastPaidDay?: bigint; potBalance?: bigint } = {})
   return { keys, chain, winner };
 }
 
-function request(s: Setup, fields: ReportFields & { mode?: PayMode; signer?: Signer | null } = {}): PayRequest {
+type RequestFields = ReportFields & { mode?: PayMode; signer?: Signer | null; cluster?: ClusterName; allowFileReport?: boolean };
+
+function request(s: Setup, fields: RequestFields = {}): PayRequest {
   const wallet = fields.wallet === undefined ? addressToBase58(s.winner.address) : fields.wallet;
   const parsed = parseVerifierReport(reportBytes({ ...fields, wallet }));
   if (!parsed.ok) throw new Error(parsed.error);
   return {
-    cluster: "local",
+    cluster: fields.cluster ?? "local",
     config: s.keys.config,
     day: DAY,
     report: parsed.value,
@@ -30,12 +46,14 @@ function request(s: Setup, fields: ReportFields & { mode?: PayMode; signer?: Sig
     priceMicroLamports: 20_000n,
     maxPriceMicroLamports: 2_000_000n,
     maxBuilds: 3,
+    allowFileReport: fields.allowFileReport ?? false,
   };
 }
 
 function deps(s: Setup, now = WINDOW_OPEN + 180n) {
   const log = recordingSleep();
-  return { deps: { rpc: rpcOf(s.chain, log.sleep), now: () => now, sleep: log.sleep, pollIntervalMs: 0 }, delays: log.delays };
+  const history = createHistoryReader({ url: "http://127.0.0.1:8899", fetch: s.chain.fetch, sleep: log.sleep });
+  return { deps: { rpc: rpcOf(s.chain, log.sleep), history, now: () => now, sleep: log.sleep, pollIntervalMs: 0 }, delays: log.delays };
 }
 
 const winnerAta = (s: Setup) => associatedTokenAddress(s.winner.address, s.keys.config.mint).address;
@@ -207,13 +225,47 @@ describe("runPay: simulate then send", () => {
     expect([s.chain.count("getLatestBlockhash"), s.chain.count("simulateTransaction")]).toEqual([1, 2]);
   });
 
-  test("two concurrent runs: one payment, both exit 0", async () => {
+  test("two concurrent runs: one payment, both exit 0, the loser names the real payment", async () => {
     const s = await setup();
     const [a, b] = await Promise.all([runPay(deps(s).deps, request(s)), runPay(deps(s).deps, request(s))]);
     expect([a.code, b.code]).toEqual([0, 0]);
     expect([a.output.status, b.output.status].sort()).toEqual(["already-paid", "paid"]);
     expect(s.chain.landed).toHaveLength(1);
     expect(s.chain.tokenBalance(winnerAta(s))).toBe(POT);
+    expect([a.output.signature, b.output.signature]).toEqual([s.chain.landed[0]!.signature, s.chain.landed[0]!.signature]);
+  });
+
+  test("blockhash expired while another run paid: already-paid names that run's signature", async () => {
+    const s = await setup();
+    s.chain.heightStep = 40;
+    s.chain.dropTransactions = 1;
+    const req = request(s);
+    let other: string | null = null;
+    s.chain.onHeight = async (height) => {
+      if (height <= 1_150 || other !== null) return;
+      other = "landing";
+      const { blockhash } = await rpcOf(s.chain, recordingSleep().sleep).getLatestBlockhash();
+      const memo = payMemo(DAY, req.report.listId, req.report.digest);
+      const args = { config: s.keys.config, resultKey: s.keys.result.address, winner: s.winner.address, day: DAY, memo, recentBlockhash: blockhash };
+      const tx = await signTransaction(buildPayTransaction({ ...args, computeUnitLimit: 200_000, computeUnitPriceMicroLamports: 7n }).transaction, [s.keys.result]);
+      expect(await s.chain.land(tx)).toBeNull();
+      other = transactionId(tx);
+    };
+    const out = await runPay(deps(s).deps, req);
+    expect(out.code).toBe(0);
+    expect(out.output).toMatchObject({ status: "already-paid", signature: other, detail: "paid by another run" });
+    expect(s.chain.landed.map((l) => l.signature)).toEqual([other!]);
+  });
+
+  test("our pay landed but the node showed no status before expiry: paid, with our signature", async () => {
+    const s = await setup();
+    s.chain.heightStep = 40;
+    s.chain.hideStatuses = true;
+    const out = await runPay(deps(s).deps, request(s));
+    expect(out.code).toBe(0);
+    expect(out.output).toMatchObject({ status: "paid", signature: s.chain.landed[0]!.signature, amount: POT.toString() });
+    expect(s.chain.landed).toHaveLength(1);
+    expect(s.chain.count("getLatestBlockhash")).toBe(1);
   });
 
   test("three expirations in a row end in expired, exit 1", async () => {
@@ -223,5 +275,79 @@ describe("runPay: simulate then send", () => {
     const out = await runPay(deps(s).deps, request(s));
     expect([out.code, out.output.status]).toEqual([1, "expired"]);
     expect(s.chain.ledger.lastPaidDay).toBe(0n);
+  });
+});
+
+describe("runPay: the winner must be a wallet (CHAIN-02)", () => {
+  const LOADER = addressFromBase58("BPFLoaderUpgradeab1e11111111111111111111111");
+  const accounts: readonly (readonly [string, RawAccount, string])[] = [
+    ["a mint", { owner: PROGRAM_IDS.token2022Program, executable: false, data: new Uint8Array(82), lamports: 1_461_600n }, "owned by"],
+    ["a program", { owner: LOADER, executable: true, data: new Uint8Array(36), lamports: 1_141_440n }, "executable"],
+    ["a System account with data", { owner: PROGRAM_IDS.systemProgram, executable: false, data: new Uint8Array(80), lamports: 1_447_680n }, "data"],
+  ];
+
+  for (const [what, account, detail] of accounts) {
+    test(`${what} at the winner's address is refused before any signature, in plan mode too`, async () => {
+      const s = await setup();
+      s.chain.accounts.set(addressToBase58(s.winner.address), account);
+      const sent = await runPay(deps(s).deps, request(s));
+      const plan = await runPay(deps(s).deps, request(s, { mode: "plan", signer: null }));
+      for (const out of [sent, plan]) {
+        expect([out.code, out.output.status]).toEqual([1, "invalid-winner"]);
+        expect(out.output.detail).toContain(detail);
+      }
+      expect(s.chain.count("getLatestBlockhash") + s.chain.count("simulateTransaction")).toBe(0);
+      expect(s.chain.ledger.potBalance).toBe(POT);
+    });
+  }
+
+  test("the cluster's own mint pasted as a wallet is refused", async () => {
+    const s = await setup();
+    const mint = addressToBase58(s.keys.config.mint);
+    s.chain.accounts.set(mint, accounts[0]![1]);
+    const out = await runPay(deps(s).deps, request(s, { wallet: mint }));
+    expect([out.code, out.output.status, out.output.winner]).toEqual([1, "invalid-winner", mint]);
+  });
+
+  test("a wallet holding SOL is paid like an absent account", async () => {
+    const s = await setup();
+    s.chain.ledger = { ...s.chain.ledger, lamports: new Map([[addressToBase58(s.winner.address), 5_000_000n]]) };
+    const out = await runPay(deps(s).deps, request(s));
+    expect([out.code, out.output.status]).toEqual([0, "paid"]);
+  });
+});
+
+describe("runPay: the report's network and origin (CHAIN-05, V8)", () => {
+  const plan = { mode: "plan", signer: null } as const;
+
+  test("devnet and mainnet take an Arweave report of their own network only", async () => {
+    const s = await setup();
+    const devnet = await runPay(deps(s).deps, request(s, { ...plan, cluster: "devnet" }));
+    const otherNetwork = await runPay(deps(s).deps, request(s, { ...plan, cluster: "devnet", network: "mainnet" }));
+    const onMainnet = await runPay(deps(s).deps, request(s, { ...plan, cluster: "mainnet" }));
+    expect([devnet.code, devnet.output.status]).toEqual([0, "ready"]);
+    expect([otherNetwork.code, otherNetwork.output.status, otherNetwork.output.detail]).toEqual([1, "report-mismatch", "the verifier report is for mainnet"]);
+    expect([onMainnet.code, onMainnet.output.status, onMainnet.output.detail]).toEqual([1, "report-mismatch", "the verifier report is for devnet"]);
+  });
+
+  test("a --links report, without network: refused on mainnet always, on devnet without --allow-file-report", async () => {
+    const s = await setup();
+    const files = { ...plan, files: true } as const;
+    const mainnet = await runPay(deps(s).deps, request(s, { ...files, cluster: "mainnet", allowFileReport: true }));
+    const devnet = await runPay(deps(s).deps, request(s, { ...files, cluster: "devnet" }));
+    const allowed = await runPay(deps(s).deps, request(s, { ...files, cluster: "devnet", allowFileReport: true }));
+    const local = await runPay(deps(s).deps, request(s, { ...files, cluster: "local" }));
+    expect([mainnet.code, mainnet.output.status]).toEqual([1, "report-mismatch"]);
+    expect(mainnet.output.detail).toContain("Arweave");
+    expect([devnet.code, devnet.output.status]).toEqual([1, "report-mismatch"]);
+    expect(devnet.output.detail).toContain("--allow-file-report");
+    expect([allowed.code, allowed.output.status]).toEqual([0, "ready"]);
+    expect([local.code, local.output.status]).toEqual([0, "ready"]);
+  });
+
+  test("--allow-file-report never lets another network through", async () => {
+    const s = await setup();
+    const out = await runPay(deps(s).deps, request(s, { ...plan, cluster: "devnet", network: "mainnet", allowFileReport: true }));
+    expect([out.code, out.output.status]).toEqual([1, "report-mismatch"]);
   });
 });

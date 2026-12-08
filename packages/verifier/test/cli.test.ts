@@ -2,7 +2,7 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { APP_SALT_DEV, serializeReplay, sha256, toHex, utf8, type Replay } from "@baton/engine";
+import { APP_SALT_DEV, engineId, serializeReplay, sha256, toHex, utf8, type Replay } from "@baton/engine";
 import { executeCli, HEIGHTS_FILE, parseCliArgs, USAGE } from "../src/cli-core";
 import { gamesFromModule, loadGames, registryFromModule } from "../src/registry-loader";
 import { importGames, main } from "../src/cli";
@@ -14,6 +14,7 @@ const root = mkdtempSync(join(tmpdir(), "baton-cli-"));
 afterAll(() => rmSync(root, { recursive: true, force: true }));
 
 const games = { registry, gameForDay: toyCalendar };
+const toyTable = [{ day: DAY, game: toyGame.id, engine: engineId(toyGame) }];
 const honest = honestReplay(testPlayer(20), 70);
 const runner = honestReplay(testPlayer(21), 40);
 const idOf = (text: string): string => toHex(sha256(utf8(text)));
@@ -228,22 +229,19 @@ describe("games loading and main", () => {
     }
   });
 
-  test("takes the calendar from the games module, as ids", () => {
-    for (const gameForDay of [() => toyModule, () => toyGame, () => "toy-taps"]) {
-      for (const mod of [{ games: [toyModule], gameForDay }, { default: { games: [toyModule], gameForDay } }]) {
-        const loaded = gamesFromModule(mod);
-        expect(loaded.ok && loaded.value.gameForDay(DAY)).toBe("toy-taps");
-      }
+  test("takes the frozen calendar from the games module, as ids", () => {
+    for (const mod of [{ games: [toyModule], calendar: toyTable }, { default: { games: [toyModule], calendar: toyTable } }]) {
+      const loaded = gamesFromModule(mod);
+      expect(loaded.ok && loaded.value.gameForDay(DAY)).toBe("toy-taps");
     }
   });
 
-  test("refuses a games module without a calendar, and a calendar that names no game", () => {
-    const loaded = gamesFromModule({ games: [toyModule] });
-    expect(loaded.ok).toBe(false);
-    expect(!loaded.ok && loaded.error).toContain("gameForDay");
-    const odd = gamesFromModule({ games: [toyModule], gameForDay: () => 42 });
-    expect(odd.ok).toBe(true);
-    if (odd.ok) expect(() => odd.value.gameForDay(DAY)).toThrow("gameForDay returned neither a game nor a game id");
+  test("refuses a games module without a frozen calendar, even with a gameForDay", () => {
+    for (const mod of [{ games: [toyModule] }, { games: [toyModule], gameForDay: () => toyModule }]) {
+      const loaded = gamesFromModule(mod);
+      expect(loaded.ok).toBe(false);
+      expect(!loaded.ok && loaded.error).toContain('"calendar"');
+    }
   });
 
   test("the default importer resolves tsconfig aliases at runtime", async () => {
@@ -263,14 +261,15 @@ describe("games loading and main", () => {
     let imports = 0;
     const usage = await main([], () => {
       imports++;
-      return Promise.resolve({ registry, gameForDay: toyCalendar });
+      return Promise.resolve({ registry, calendar: toyTable });
     });
     expect(usage.code).toBe(2);
     expect(usage.stderr).toContain(USAGE);
     expect(imports).toBe(0);
-    const ok = await main([join(root, "good.json")], () => Promise.resolve({ games: [toyModule], gameForDay: toyCalendar }));
+    const ok = await main([join(root, "good.json")], () => Promise.resolve({ games: [toyModule], calendar: toyTable }));
     expect(ok.code).toBe(0);
-    const noCalendar = await main([join(root, "good.json")], () => Promise.resolve({ games: [toyModule] }));
+    const noCalendar = await main([join(root, "good.json")], () => Promise.resolve({ games: [toyModule], gameForDay: toyCalendar }));
     expect(noCalendar.code).toBe(2);
+    expect(noCalendar.stderr).toContain('"calendar"');
   });
 });

@@ -22,6 +22,8 @@ export interface SessionDeps extends FilingDeps {
   readonly mountCanvas?: (container: HTMLElement, label: string) => HTMLCanvasElement;
   /** How a run ended, from its final state. Display only. */
   readonly summarize?: (gameId: GameId, state: unknown) => RunSummary | null;
+  /** False once daily runs also go to Arweave. Defaults to true. */
+  readonly localOnly?: boolean;
 }
 
 const MS_PER_SECOND = 1000;
@@ -109,7 +111,7 @@ async function play(deps: SessionDeps, container: HTMLElement, gameId: GameId, o
 
 export function createSession(deps: SessionDeps): GameSession {
   return {
-    localOnly: true,
+    localOnly: deps.localOnly ?? true,
     identity: () => deps.identity.state(),
     linkWallet: (address) => deps.identity.link(address),
     unlinkWallet: () => deps.identity.unlink(),

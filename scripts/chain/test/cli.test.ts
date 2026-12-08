@@ -1,14 +1,16 @@
 import { describe, expect, test } from "bun:test";
 import { addressToBase58, type Signer } from "@baton/chain";
+import { base58Encode } from "@baton/engine";
 import { dayMain } from "../day";
 import { initMain } from "../init";
 import { createHistoryReader } from "../lib/history";
-import type { CliDeps } from "../lib/cli";
+import { secretValues, settle, type CliDeps } from "../lib/cli";
+import { loadSigner } from "../lib/key";
 import { payMain } from "../pay";
 import { rotateMain } from "../rotate";
 import { watchMain } from "../watch";
 import { FakeChain } from "./fake-chain";
-import { DAY, newSigner, recordingSleep, reportBytes, rpcOf, WINDOW_OPEN } from "./helpers";
+import { DAY, newSecret, newSigner, recordingSleep, reportBytes, rpcOf, WINDOW_OPEN } from "./helpers";
 
 // The entry points with injected effects. `--cluster local` uses the devnet constants; the fake
 // chain holds the devnet program, and the State result key is a key made for the test.
@@ -18,7 +20,11 @@ async function setup() {
   const result = await newSigner();
   const winner = await newSigner();
   const chain = new FakeChain(config, { resultKey: result.address, potBalance: 42n }, WINDOW_OPEN + 300n);
-  const files = new Map<string, Uint8Array>([["/tmp/result.json", reportBytes({ wallet: addressToBase58(winner.address) })]]);
+  const wallet = addressToBase58(winner.address);
+  const files = new Map<string, Uint8Array>([
+    ["/tmp/result.json", reportBytes({ wallet })],
+    ["/tmp/files.json", reportBytes({ wallet, files: true })],
+  ]);
   const keys = new Map<string, Signer>([["/keys/result.json", result]]);
   const { sleep } = recordingSleep();
   const deps: CliDeps = {
@@ -81,11 +87,56 @@ describe("pay.ts", () => {
     expect([out.code, out.stderr.split("\n")[0]]).toEqual([2, "cannot read the verifier report /nowhere.json"]);
   });
 
+  test("--allow-file-report: refused on mainnet, required on devnet for a --links report", async () => {
+    const { deps } = await setup();
+    const plan = ["--plan", "--day", String(DAY), "--result", "/tmp/files.json"];
+    const mainnet = await payMain(["--cluster", "mainnet", "--allow-file-report", ...plan], deps);
+    const devnet = await payMain(["--cluster", "devnet", ...plan], deps);
+    const allowed = await payMain(["--cluster", "devnet", "--allow-file-report", ...plan], deps);
+    expect([mainnet.code, mainnet.stdout]).toEqual([2, ""]);
+    expect(mainnet.stderr.split("\n")[0]).toContain("--allow-file-report");
+    expect([devnet.code, json(devnet.stdout).status]).toEqual([1, "report-mismatch"]);
+    expect([allowed.code, json(allowed.stdout).status]).toEqual([0, "ready"]);
+  });
+
   test("a malformed verifier report is a usage error", async () => {
     const { deps } = await setup();
     const bad = { ...deps, readFile: async () => new TextEncoder().encode("{}") };
     const out = await payMain(["--plan", "--cluster", "local", "--day", "1", "--result", "/tmp/result.json"], bad);
     expect(out.code).toBe(2);
+  });
+});
+
+describe("key values never reach the output (CHAIN-03)", () => {
+  test("a key given as a value is not printed by pay or init, on stdout or stderr, even in error", async () => {
+    const { deps } = await setup();
+    const secret = base58Encode(await newSecret());
+    const real: CliDeps = { ...deps, loadKey: (path) => loadSigner(path) };
+    const runs = [
+      () => ["--cluster", "local", "--day", String(DAY), "--result", "/tmp/result.json", "--key", secret],
+      () => ["--cluster", "local", "--day", "--key", secret, "--result", "/tmp/result.json"],
+    ].map((argv) => settle(() => payMain(argv(), real), secretValues(argv())));
+    const init = ["--cluster", "local", "--payer", secret];
+    for (const out of [...(await Promise.all(runs)), await settle(() => initMain(init, real), secretValues(init))]) {
+      expect(out.code).not.toBe(0);
+      expect(out.stdout + out.stderr).not.toContain(secret);
+    }
+  });
+
+  test("settle hides a secret in its raw and JSON-escaped forms", async () => {
+    const secret = 'C:\\keys\\"result".json';
+    const out = await settle(async () => {
+      throw new Error(`cannot open ${secret}`);
+    }, secretValues(["--key", secret]));
+    expect(out.code).toBe(1);
+    expect(out.stdout + out.stderr).not.toContain(secret);
+    expect(out.stdout).not.toContain(JSON.stringify(secret).slice(1, -1));
+    expect(JSON.parse(out.stdout)).toMatchObject({ status: "error" });
+  });
+
+  test("secretValues takes the word after each key option, as typed", () => {
+    expect(secretValues(["--day", "--key", "a", "--payer", "b", "--cold-key", "c", "--new-key", "d", "--rpc", "e"])).toEqual(["a", "b", "c", "d"]);
+    expect(secretValues(["--key"])).toEqual([]);
   });
 });
 
@@ -182,6 +233,20 @@ describe("entry points as processes", () => {
     const out = run(["scripts/chain/pay.ts", "--plan", "--cluster", "mainnet", "--day", "1", "--result", "x.json"]);
     expect([out.code, out.stdout]).toEqual([2, ""]);
     expect(out.stderr).toContain("placeholder keys");
+  });
+
+  test("a key value in place of a path never reaches stdout or stderr: init, pay, rotate", async () => {
+    const secret = base58Encode(await newSecret());
+    const outs = [
+      run(["scripts/chain/init.ts", "--cluster", "local", "--payer", secret]),
+      run(["scripts/chain/pay.ts", "--cluster", "local", "--day", "--key", secret, "--result", "x.json"]),
+      run(["scripts/chain/rotate.ts", "sign-cold", "--cluster", "local", "--blockhash", "--cold-key", secret]),
+      run(["scripts/chain/rotate.ts", "sign-new", "--cluster", "local", "--tx", "AAAA", "--new-key", secret]),
+    ];
+    for (const out of outs) {
+      expect(out.code).not.toBe(0);
+      expect(out.stdout + out.stderr).not.toContain(secret);
+    }
   });
 
   test("a key file that does not hold a key ends in exit 1 with a code and no byte of it", () => {

@@ -11,12 +11,17 @@ import { ticker } from './components/ticker';
 import { BATON_MINT, NETWORK, POT_ADDRESS, POT_REFRESH_MS } from './config';
 import { el } from './dom';
 import { everySecond } from './lib/clock';
+import { guardUnload } from './lib/unload-guard';
 import { dayNumber, msUntilNextUtcMidnight, utcDay } from './lib/time';
 import type { Placement, PlayFlow } from './play/flow';
 import { servicesFlow } from './play/services-flow';
 import { potQuery, watchPotBalance, type PotReading } from './pot/balance';
-import { createServices, dailyCutoffMs, dailyOpen } from './services';
+import { browserRemote, createServices, dailyCutoffMs, dailyOpen } from './services';
 import type { DayBoard, GameId, GameInfo, PlayResult } from './services/types';
+
+// With Arweave on, the board picks up other players' runs as blocks take them. The day reader
+// keeps a read for a minute, so this never asks the gateways more often than that.
+const BOARD_REFRESH_MS = 60_000;
 
 const every = (callback: () => void, ms: number): (() => void) => {
   const handle = window.setInterval(callback, ms);
@@ -61,7 +66,8 @@ function devProbe(state: unknown, tick: number): void {
 }
 
 export function startApp(root: HTMLElement): void {
-  const services = createServices();
+  const services = createServices({ remote: browserRemote(NETWORK, { dev: import.meta.env.DEV, publish: import.meta.env.VITE_BATON_PUBLISH }) });
+  guardUnload(window, () => services.publisher.busy());
   const flow = servicesFlow(services.session);
   // Created now, so the first gesture anywhere on the page unlocks the sound.
   const nav = siteNav(soundToggle(sharedAudioBus()));
@@ -78,12 +84,14 @@ export function startApp(root: HTMLElement): void {
 
   // Only the latest request may paint the board: a slow replay of an older game must not win.
   let boardRequest = 0;
-  const showBoard = (pending: Promise<DayBoard>): Promise<DayBoard> => {
+  const showBoard = (pending: Promise<DayBoard>, quiet = false): Promise<DayBoard> => {
     const request = ++boardRequest;
-    board.loading();
+    if (!quiet) board.loading();
     pending.then(
       (result) => {
-        if (request === boardRequest) board.show(boardRows(result, flow));
+        if (request !== boardRequest) return;
+        board.show(boardRows(result, flow), quiet);
+        board.setSource(result.source ?? 'local');
       },
       () => {
         if (request === boardRequest) board.failed();
@@ -91,7 +99,8 @@ export function startApp(root: HTMLElement): void {
     );
     return pending;
   };
-  const refreshCurrent = (): Promise<DayBoard> | null => (current === null ? null : showBoard(boardOf(day, current.id, !scheduledNow)));
+  const refreshCurrent = (quiet = false): Promise<DayBoard> | null =>
+    current === null ? null : showBoard(boardOf(day, current.id, !scheduledNow), quiet);
 
   const onFinished = async (result: PlayResult): Promise<Placement> => {
     const onScreen = current?.id === result.game && result.day === day;
@@ -106,7 +115,7 @@ export function startApp(root: HTMLElement): void {
     return placementOf(await pending, result, flow.shownWallet);
   };
 
-  const game = gamePanel({ flow, onFinished, onWalletChange, ...(import.meta.env.DEV ? { probe: devProbe } : {}) });
+  const game = gamePanel({ flow, onFinished, onWalletChange, publisher: services.publisher, ...(import.meta.env.DEV ? { probe: devProbe } : {}) });
 
   const load = async (): Promise<void> => {
     const [games, scheduled] = await Promise.all([services.catalog.list(), services.catalog.today(day), flow.ready()]);
@@ -166,6 +175,11 @@ export function startApp(root: HTMLElement): void {
     },
   });
   reload();
+  if (!services.leaderboard.localOnly) {
+    every(() => {
+      if (document.visibilityState === 'visible' && !game.isPlaying()) refreshCurrent(true);
+    }, BOARD_REFRESH_MS);
+  }
 
   if (import.meta.env.DEV) {
     void import('./dev/game-picker').then(async ({ gamePicker }) => {

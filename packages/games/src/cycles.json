@@ -1,0 +1,11 @@
+[
+  {
+    "from": 21215,
+    "slots": [
+      { "game": "stack-ranking", "engine": "stack-ranking@1" },
+      { "game": "pass-the-baton", "engine": "pass-the-baton@1" },
+      { "game": "suggestion-box", "engine": "suggestion-box@2" },
+      { "game": "helicopter-money", "engine": "helicopter-money@1" }
+    ]
+  }
+]

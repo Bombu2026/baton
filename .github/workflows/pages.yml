@@ -1,0 +1,54 @@
+# Publishes apps/site, built for devnet, at https://bombu2026.github.io/baton/. Vite builds with
+# base './', so every file is linked by a relative path and the site works under /baton/.
+# `build` runs the repository code with read rights only. `deploy` holds pages: write and
+# id-token: write, runs no repository code and deploys through the environment github-pages, open
+# to the branch main only.
+name: pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pages: read
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-bun
+      - name: Install the locked dependencies
+        run: bun install --frozen-lockfile
+      - name: Build the devnet site
+        env:
+          VITE_BATON_NETWORK: devnet
+        run: bun --bun run build
+      - uses: actions/configure-pages@v6.0.0
+      - uses: actions/upload-pages-artifact@v5.0.0
+        with:
+          path: apps/site/dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5.0.1

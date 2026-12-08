@@ -28,7 +28,7 @@ describe("parsePage on answers recorded from both gateways on 2026-12-08", () =>
     const a = parsePage(arweaveNet);
     const t = parsePage(turboGateway);
     expect(arweaveNet.data.transactions.edges[0]!.node.owner.address).not.toBe(turboGateway.data.transactions.edges[0]!.node.owner.address);
-    expect(a).toEqual({ ok: true, value: { items: [RECORDED], cursor: arweaveNet.data.transactions.edges[0]!.cursor, hasNextPage: false } });
+    expect(a).toEqual({ ok: true, value: { items: [RECORDED], cursor: arweaveNet.data.transactions.edges[0]!.cursor, hasNextPage: false, malformed: 0, malformedIds: [] } });
     expect(t.ok && t.value.items).toEqual([RECORDED]);
   });
 });
@@ -42,7 +42,7 @@ describe("parsePage", () => {
   test("an empty last page has no cursor", () => {
     expect(parsePage({ data: { transactions: { pageInfo: { hasNextPage: false }, edges: [] } } })).toEqual({
       ok: true,
-      value: { items: [], cursor: null, hasNextPage: false },
+      value: { items: [], cursor: null, hasNextPage: false, malformed: 0, malformedIds: [] },
     });
   });
 
@@ -50,25 +50,49 @@ describe("parsePage", () => {
     expect(parsePage({ errors: [{ message: "Cannot query field" }] })).toEqual({ ok: false, error: "graphql-errors" });
   });
 
-  test("refuses any shape it does not expect", () => {
+  test("refuses a page it cannot follow", () => {
     const broken: readonly unknown[] = [
       null,
       { data: null },
       { data: { transactions: { edges: [] } } },
       { data: { transactions: { pageInfo: { hasNextPage: "no" }, edges: [] } } },
-      page({ ...goodNode(), id: "short" }),
-      page({ ...goodNode(), signature: "not base64url!" }),
-      page({ ...goodNode(), owner: { address: "x" } }),
-      page({ ...goodNode(), data: { size: "12.5" } }),
-      page({ ...goodNode(), data: { size: "-1" } }),
-      page({ ...goodNode(), tags: [{ name: "a" }] }),
-      page({ ...goodNode(), block: { height: 1.5, timestamp: 1 } }),
-      page({ ...goodNode(), block: { height: 1 } }),
-      page({ ...goodNode(), recipient: null }),
-      page({ ...goodNode(), anchor: 3 }),
       { data: { transactions: { pageInfo: { hasNextPage: false }, edges: [{ node: goodNode() }] } } },
+      { data: { transactions: { pageInfo: { hasNextPage: false }, edges: [null] } } },
     ];
     for (const value of broken) expect(parsePage(value)).toEqual({ ok: false, error: "bad-shape" });
+  });
+
+  test("sets aside a node it cannot read, counts it, keeps its id and keeps following the cursor", () => {
+    const malformed: readonly Json[] = [
+      { ...goodNode(), signature: "not base64url!" },
+      { ...goodNode(), owner: { address: "x" } },
+      { ...goodNode(), data: { size: "12.5" } },
+      { ...goodNode(), data: { size: "-1" } },
+      { ...goodNode(), tags: [{ name: "a" }] },
+      { ...goodNode(), block: { height: 1.5, timestamp: 1 } },
+      { ...goodNode(), block: { height: 1 } },
+      { ...goodNode(), recipient: null },
+      { ...goodNode(), anchor: 3 },
+    ];
+    for (const node of malformed) {
+      expect(parsePage(page(node, { hasNextPage: true }))).toEqual({ ok: true, value: { items: [], cursor: "c1", hasNextPage: true, malformed: 1, malformedIds: [RECORDED.id] } });
+    }
+  });
+
+  test("a node whose id itself does not read is counted without an id (STORAGE-VERIFIER-03)", () => {
+    for (const id of ["short", 42, null, `${RECORDED.id.slice(0, 42)}=`]) {
+      expect(parsePage(page({ ...goodNode(), id }))).toEqual({ ok: true, value: { items: [], cursor: "c1", hasNextPage: false, malformed: 1, malformedIds: [] } });
+    }
+    expect(parsePage({ data: { transactions: { pageInfo: { hasNextPage: false }, edges: [{ cursor: "c1", node: null }] } } })).toEqual({
+      ok: true,
+      value: { items: [], cursor: "c1", hasNextPage: false, malformed: 1, malformedIds: [] },
+    });
+  });
+
+  test("one malformed node among 99 good ones leaves the 99 (V1)", () => {
+    const edges = Array.from({ length: 100 }, (_, i) => ({ cursor: `c${i}`, node: i === 42 ? { ...goodNode(), block: "soon" } : goodNode() }));
+    const parsed = parsePage({ data: { transactions: { pageInfo: { hasNextPage: true }, edges } } });
+    expect(parsed.ok && { count: parsed.value.items.length, cursor: parsed.value.cursor, malformed: parsed.value.malformed }).toEqual({ count: 99, cursor: "c99", malformed: 1 });
   });
 
   test("reads a numeric size as well as the usual string", () => {

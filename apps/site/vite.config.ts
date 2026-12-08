@@ -2,7 +2,7 @@ import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
 import tailwindcss from '@tailwindcss/vite';
 import { defineConfig, loadEnv, type Plugin } from 'vite';
-import { withRpcOrigin } from './src/csp';
+import { withConnectOrigins } from './src/csp';
 import { selectNetwork, type NetworkConfig } from './src/networks';
 
 const siteRoot = fileURLToPath(new URL('.', import.meta.url));
@@ -23,7 +23,8 @@ function devCsp(): Plugin {
   };
 }
 
-// Same VITE_BATON_NETWORK as import.meta.env in config.ts: the CSP opens the chosen network's RPC only.
+// Same VITE_BATON_NETWORK as import.meta.env in config.ts: the CSP opens the chosen network's RPC,
+// and Turbo and the gateways once that network has a pot (csp.ts).
 function networkCsp(network: NetworkConfig): Plugin {
   return {
     name: 'baton-network-csp',
@@ -31,7 +32,7 @@ function networkCsp(network: NetworkConfig): Plugin {
       config.logger.info(`Baton network: ${network.name} (${network.rpcUrl})`);
     },
     transformIndexHtml(html) {
-      return withRpcOrigin(html, network.rpcUrl);
+      return withConnectOrigins(html, network);
     },
   };
 }
@@ -46,10 +47,13 @@ export default defineConfig(({ mode }) => ({
       { find: /^@baton\/engine$/, replacement: packageEntry('engine') },
       { find: /^@baton\/verifier$/, replacement: packageEntry('verifier') },
       { find: /^@baton\/chain$/, replacement: packageEntry('chain') },
+      { find: /^@baton\/storage$/, replacement: packageEntry('storage') },
       { find: /^@baton\/games$/, replacement: packageEntry('games') },
       { find: /^@baton\/games\/(.+)$/, replacement: resolve(repoRoot, 'packages/games/src/$1/index.ts') },
     ],
   },
+  // The proof of work runs in a module worker served from the page's origin (services/remote/worker-build.ts).
+  worker: { format: 'es' },
   server: {
     fs: { allow: [repoRoot] },
   },

@@ -87,6 +87,8 @@ export interface ResultOptions {
   readonly note?: string;
   /** The first showing of a fresh result counts the score up, with these ticks. */
   readonly count?: { readonly sound: SoundSink | null; readonly animate: boolean };
+  /** Where the run stands on its way to Arweave, on a network with a pot (publish-line.ts). */
+  readonly publication?: HTMLElement;
 }
 
 export interface ResultView extends View {
@@ -148,6 +150,7 @@ export function resultView(options: ResultOptions): ResultView {
     facts,
     rank,
     rejectedNote(result),
+    options.publication ?? null,
     saving,
     options.note === undefined ? null : el('p', { class: 'result-hint' }, [options.note]),
     el('p', { class: 'again-hint' }, [el('span', { class: 'touch-only' }, ['Tap anywhere to play again']), el('span', { class: 'kbd-only' }, ['Click anywhere or press Space to play again'])]),

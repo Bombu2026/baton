@@ -1,6 +1,7 @@
 import type { Winner } from '../board/standing';
 import { el, prefersReducedMotion } from '../dom';
 import { formatScore, truncateKey } from '../lib/format';
+import type { BoardSource } from '../services/types';
 import { crownIcon } from './icons';
 
 // Today's leaderboard on the studio panel of baton.meme: the leader on a mint wash with its crown,
@@ -19,7 +20,10 @@ export interface BoardPanel {
   /** The line under the title, e.g. "Today · Stack Ranking". */
   setGameTitle(title: string): void;
   loading(): void;
-  show(rows: readonly BoardRow[]): void;
+  /** `quiet`: a background refresh, painted without the entry animation. */
+  show(rows: readonly BoardRow[], quiet?: boolean): void;
+  /** The line under the board that says where the scores come from. */
+  setSource(source: BoardSource): void;
   failed(): void;
   setYesterday(winner: Winner | null): void;
   /** Hides the address prompt on a browser that cannot save scores. */
@@ -28,6 +32,15 @@ export interface BoardPanel {
 
 const STAGGER_MS = 35;
 const GUEST = 'Guest';
+
+/** `localOnly`: the board can only ever see this browser, so `local` needs saying. */
+export function boardNote(source: BoardSource, localOnly: boolean): string | null {
+  if (source === 'arweave') return 'Scores from Arweave, replayed in your browser.';
+  if (source === 'partial') return 'Arweave answered in part. Some scores may be missing.';
+  if (source === 'saturated') return 'Too many deposits on Arweave today. Nobody is paid: the pot rolls over.';
+  if (source === 'fallback') return 'Arweave did not answer. Scores from this browser only.';
+  return localOnly ? 'Scores from this browser only, until publishing opens.' : null;
+}
 
 // The player's own guest row says, in a word, that it cannot win, and opens the address field.
 function addressAsk(onAsk: () => void): HTMLElement {
@@ -83,6 +96,13 @@ export function boardPanel(localOnly: boolean, onAsk: () => void): BoardPanel {
   const subtitle = el('p', { class: 'board-sub caps-label' }, ['Today']);
   const body = el('div', { class: 'board-body', 'aria-live': 'polite' });
   const yesterday = el('div', { class: 'board-yesterday', hidden: true });
+  const note = el('p', { class: 'board-note' });
+  const setSource = (source: BoardSource): void => {
+    const text = boardNote(source, localOnly);
+    note.hidden = text === null;
+    note.textContent = text ?? '';
+  };
+  setSource('local');
 
   const node = el('aside', { id: 'board', class: 'board', 'aria-labelledby': 'board-title' }, [
     el('header', { class: 'board-head' }, [el('h2', { id: 'board-title', class: 'board-title' }, ['Leaderboard']), subtitle]),
@@ -90,10 +110,7 @@ export function boardPanel(localOnly: boolean, onAsk: () => void): BoardPanel {
     el('div', { class: 'board-mascot', 'aria-hidden': 'true' }, [
       el('img', { src: 'img/dog.webp', alt: '', width: 512, height: 512, loading: 'lazy', decoding: 'async' }),
     ]),
-    el('footer', { class: 'board-foot' }, [
-      yesterday,
-      localOnly ? el('p', { class: 'board-note' }, ['Scores from this browser only, until publishing opens.']) : null,
-    ]),
+    el('footer', { class: 'board-foot' }, [yesterday, note]),
   ]);
 
   const animate = (): void => {
@@ -112,7 +129,8 @@ export function boardPanel(localOnly: boolean, onAsk: () => void): BoardPanel {
       body.setAttribute('aria-busy', 'true');
       body.classList.add('is-loading');
     },
-    show(rows) {
+    setSource,
+    show(rows, quiet = false) {
       body.removeAttribute('aria-busy');
       body.classList.remove('is-loading');
       const [top, ...rest] = rows;
@@ -124,7 +142,7 @@ export function boardPanel(localOnly: boolean, onAsk: () => void): BoardPanel {
         leaderBlock(top, ask),
         rest.length === 0 ? '' : el('ol', { class: 'board-list', 'aria-label': 'Next best scores' }, rest.map((entry, index) => row(entry, index, ask))),
       );
-      animate();
+      if (!quiet) animate();
     },
     failed() {
       body.removeAttribute('aria-busy');

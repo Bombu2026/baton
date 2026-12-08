@@ -7,6 +7,7 @@ import {
   formatTransactionFailure,
   PROGRAM_IDS,
   readPot,
+  RpcError,
   sendAndConfirm,
   signTransaction,
   transactionToBase64,
@@ -19,6 +20,7 @@ import {
 } from "@baton/chain";
 import { err, ok, type Result } from "@baton/engine";
 import type { ClusterName } from "./cluster";
+import { findPayment, type FoundPayment, type HistoryReader } from "./history";
 import { payMemo } from "./memo";
 import { parseWinner, type VerifierReport } from "./report";
 import { failureText, sendOptions, type SendDeps } from "./submit";
@@ -76,23 +78,42 @@ export type PayRequest = {
   readonly priceMicroLamports: bigint;
   readonly maxPriceMicroLamports: bigint;
   readonly maxBuilds: number;
+  /** devnet only: a report of the verifier's --links mode, without network nor source. */
+  readonly allowFileReport: boolean;
 };
-export type PayDeps = SendDeps & { readonly now: () => bigint };
+export type PayDeps = SendDeps & { readonly history: HistoryReader; readonly now: () => bigint };
 
 type Fields = Partial<Omit<PayOutput, "status" | "cluster" | "day">>;
 type Target = { readonly signer: Signer; readonly winner: Address; readonly winnerText: string; readonly balance: bigint };
-type Attempt = { readonly final: PayOutcome } | { readonly expired: string };
+/** A transaction this run sent whose blockhash expired: it may still have landed. */
+type Sent = { readonly signature: string; readonly amount: string; readonly units: number };
+type Attempt = { readonly final: PayOutcome } | { readonly expired: Sent } | { readonly beaten: true };
 
 function outcome(request: PayRequest, status: PayStatus, fields: Fields = {}): PayOutcome {
   const output: PayOutput = { status, cluster: request.cluster, day: request.day.toString(), winner: null, signature: null, amount: null, units: null, detail: null, ...fields };
   return { code: SETTLED.has(status) ? 0 : 1, output };
 }
 
+// local takes any report. devnet and mainnet take the report of their own network, read from
+// Arweave; devnet also takes a --links report when the operator says so, mainnet never.
 function reportMismatch(request: PayRequest): string | null {
   const { report, day, cluster } = request;
   if (BigInt(report.day) !== day) return `the verifier report is for day ${report.day}`;
-  if (cluster !== "local" && report.network !== null && report.network !== cluster) return `the verifier report is for ${report.network}`;
-  return null;
+  if (cluster === "local") return null;
+  if (report.network !== null && report.network !== cluster) return `the verifier report is for ${report.network}`;
+  if (report.network === cluster && report.origin === "arweave") return null;
+  if (cluster === "mainnet") return "mainnet pays only a report the verifier read from Arweave (--arweave), with its network";
+  if (request.allowFileReport) return null;
+  return "devnet pays a report without network or from --links only with --allow-file-report";
+}
+
+// The winner must be a wallet: no account yet, or a System account without data. A mint or a
+// program pasted as a wallet would get an ATA nobody controls, and the pot with it.
+function walletProblem(info: AccountInfo | null): string | null {
+  if (info === null) return null;
+  if (info.executable) return "the winner's address is an executable account";
+  if (info.owner !== addressToBase58(PROGRAM_IDS.systemProgram)) return `the winner's address is an account owned by ${info.owner}`;
+  return info.data.length === 0 ? null : "the winner's address is a System account that holds data";
 }
 
 const isPaid = (lastPaidDay: bigint | null, day: bigint): boolean => lastPaidDay !== null && lastPaidDay >= day;
@@ -122,6 +143,8 @@ export async function runPay(deps: PayDeps, request: PayRequest): Promise<PayOut
   if (!winner.ok) return done("invalid-winner", { winner: payable.wallet, detail: winner.error });
   const { config } = request;
   if (addressEquals(winner.value, config.pot)) return done("invalid-winner", { winner: payable.wallet, detail: "pot" });
+  const notWallet = walletProblem(await deps.rpc.getAccountInfo(payable.wallet));
+  if (notWallet !== null) return done("invalid-winner", { winner: payable.wallet, detail: notWallet });
   if (pot.balance === 0n) return done("empty-pot", { winner: payable.wallet });
   if (request.mode === "plan") return done("ready", { winner: payable.wallet, amount: pot.balance.toString() });
   if (request.signer === null) throw new Error("runPay: a key is required outside plan mode");
@@ -134,16 +157,35 @@ export async function runPay(deps: PayDeps, request: PayRequest): Promise<PayOut
 // One build per blockhash. Before each rebuild State is read again: another run may have paid.
 async function payLoop(deps: PayDeps, request: PayRequest, target: Target): Promise<PayOutcome> {
   const paidMeanwhile = async (): Promise<boolean> => isPaid((await readPot(deps.rpc, request.config)).lastPaidDay, request.day);
-  const already = (): PayOutcome => outcome(request, "already-paid", { winner: target.winnerText, detail: "paid by another run" });
-  let lastSignature: string | null = null;
+  const sent: Sent[] = [];
   for (let attempt = 0; attempt < request.maxBuilds; attempt++) {
-    if (attempt > 0 && (await paidMeanwhile())) return already();
+    if (attempt > 0 && (await paidMeanwhile())) return paidElsewhere(deps, request, target, sent);
     const result = await attemptPay(deps, request, target, priceFor(request, attempt));
     if ("final" in result) return result.final;
-    lastSignature = result.expired;
+    if ("beaten" in result) return paidElsewhere(deps, request, target, sent);
+    sent.push(result.expired);
   }
-  if (await paidMeanwhile()) return already();
-  return outcome(request, "expired", { winner: target.winnerText, signature: lastSignature, detail: `${request.maxBuilds} blockhashes expired` });
+  if (await paidMeanwhile()) return paidElsewhere(deps, request, target, sent);
+  const signature = sent.at(-1)?.signature ?? null;
+  return outcome(request, "expired", { winner: target.winnerText, signature, detail: `${request.maxBuilds} blockhashes expired` });
+}
+
+// The day got paid while this run was at it. The pay of the day in the history of State says by
+// whom: one of this run's expired transactions that landed after all, or another run.
+async function paidElsewhere(deps: PayDeps, request: PayRequest, target: Target, sent: readonly Sent[]): Promise<PayOutcome> {
+  const { config, day } = request;
+  const base = { winner: target.winnerText };
+  let payment: FoundPayment | null;
+  try {
+    payment = await findPayment(deps.history, config, addressToBase58(config.state), day);
+  } catch (error: unknown) {
+    if (!(error instanceof RpcError)) throw error;
+    return outcome(request, "already-paid", { ...base, detail: `paid by another run; the history of State is unreadable: ${error.message}` });
+  }
+  if (payment === null) return outcome(request, "already-paid", { ...base, detail: "paid by another run; its pay is not in the history of State" });
+  const ours = sent.find((s) => s.signature === payment.signature);
+  if (ours !== undefined) return outcome(request, "paid", { ...base, ...ours, detail: "landed after its blockhash expired" });
+  return outcome(request, "already-paid", { ...base, signature: payment.signature, detail: "paid by another run" });
 }
 
 // Anyone can send SOL to the winner's ATA before it exists: the address then holds a System
@@ -162,10 +204,8 @@ async function attemptPay(deps: PayDeps, request: PayRequest, target: Target, pr
   const { rpc } = deps;
   const { config, day, report } = request;
   const done = (status: PayStatus, fields: Fields = {}): Attempt => ({ final: outcome(request, status, { winner: target.winnerText, ...fields }) });
-  const failed = async (status: PayStatus, detail: string): Promise<Attempt> => {
-    if (isPaid((await readPot(rpc, config)).lastPaidDay, day)) return done("already-paid", { detail: "paid by another run" });
-    return done(status, { detail });
-  };
+  const failed = async (status: PayStatus, detail: string): Promise<Attempt> =>
+    isPaid((await readPot(rpc, config)).lastPaidDay, day) ? { beaten: true } : done(status, { detail });
   const { blockhash, lastValidBlockHeight } = await rpc.getLatestBlockhash();
   const memo = payMemo(day, report.listId, report.digest);
   const build = (limit: number) =>
@@ -187,7 +227,7 @@ async function attemptPay(deps: PayDeps, request: PayRequest, target: Target, pr
   const sent = await sendAndConfirm(rpc, signed, { lastValidBlockHeight, programId: config.programId }, sendOptions(deps));
   if (sent.status === "confirmed") return done("paid", { ...paid, signature: sent.signature });
   if (sent.status === "failed") return failed("send-failed", formatTransactionFailure(sent.failure));
-  return { expired: sent.signature };
+  return { expired: { signature: sent.signature, ...paid } };
 }
 
 function tokenOf(info: AccountInfo | null | undefined, what: string) {

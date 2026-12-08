@@ -13,7 +13,7 @@ import {
 } from "@baton/engine";
 import { DEFAULT_GATEWAYS, isNetwork, type Fetch } from "@baton/storage";
 import { networkSalt } from "./app-salt";
-import { arweaveReport, settleFromArweave, type ArweaveArgs } from "./cli-arweave";
+import { arweaveExitCode, arweaveReport, replayCheck, saturationNotes, settleFromArweave, type ArweaveArgs } from "./cli-arweave";
 import type { StoredLink } from "./link";
 import { rankDay } from "./rank";
 import type { LoadedGames } from "./registry-loader";
@@ -30,7 +30,8 @@ export const USAGE = [
   `  --links DIR holds the day's wallet links, laid out the same way with their own ${HEIGHTS_FILE}.`,
   "  Only \"payable\" may be paid: the best valid run whose guest key has a valid link that day. It needs --links or --arweave.",
   `  --arweave reads the day's runs and links from Arweave, by default from ${DEFAULT_GATEWAYS.join(" and ")}, checks every item`,
-  "  against its own signature, then settles the day. It exits 0 only when a run is payable and every gateway listed to the end.",
+  "  against its own signature, then settles the day. It exits 0 only when a run is payable and every gateway listed to the end,",
+  "  or when a gateway lists 10,000 items of one kind in the day: the report says blocked \"saturated\" and nobody is paid.",
   "  With --arweave the salt is the network's, SHA-256 of \"baton/app-salt/v1\" and its program id: --salt may only repeat it.",
 ].join("\n");
 export const MAX_FILE_BYTES = 1_048_576;
@@ -303,9 +304,10 @@ export function executeCli(args: CliArgs, games: LoadedGames): CliOutput {
 // Reads only: GraphQL and /raw on the gateways. Pays nothing and deposits nothing.
 async function settleArweave(args: CliArgs, arweave: ArweaveArgs, games: LoadedGames, fetch: Fetch): Promise<CliOutput> {
   if (args.day === null) return usage("--arweave needs --day: the day to read");
-  const { source, settled } = await settleFromArweave(arweave, rankOptions(args, games, args.day), games, fetch);
-  const code = settled.payable !== null && source.complete ? EXIT_VALID : EXIT_INVALID;
-  return { code, stdout: json(arweaveReport(source, settled)), stderr: "" };
+  const rank = rankOptions(args, games, args.day);
+  const { source, settled } = await settleFromArweave(arweave, rank, games, fetch);
+  const report = arweaveReport(source, settled, replayCheck(games.registry, rank.appSalt));
+  return { code: arweaveExitCode(report), stdout: json(report), stderr: saturationNotes(source) };
 }
 
 /**

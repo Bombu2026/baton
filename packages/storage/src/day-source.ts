@@ -4,7 +4,7 @@ import { dayHeights } from "./day-heights";
 import { dayFilter, type DepositLabel, type TagFilter } from "./deposit-tags";
 import { DEFAULT_GATEWAYS, fetchItemData, listItems, MAX_PAGES, type GatewayListing } from "./gateway";
 import type { BlockRef, HeightRange, ListedItem } from "./graphql";
-import { checkData, checkListing, checkWindow, pass, reject, type Check, type Copy, type DayScope, type ItemRejectReason } from "./item-checks";
+import { checkData, checkListing, checkWindow, pass, reject, type Check, type Copy, type DayScope, type ItemRejectReason, type Listed } from "./item-checks";
 import { POW_BITS } from "./pow";
 import { DEPOSIT_KINDS, type DepositKind, type Fetch, type Network } from "./types";
 
@@ -12,7 +12,10 @@ export interface ReadDayOptions {
   readonly day: number;
   readonly network: Network;
   readonly fetch: Fetch;
-  /** Defaults to `DEFAULT_GATEWAYS`. Listed in this order; data is fetched from the first that serves it. */
+  /**
+   * Defaults to `DEFAULT_GATEWAYS`. Read in the order of their origins, whatever the order given, so the
+   * answer never depends on it. An item's data is asked of each in turn until one serves the signed bytes.
+   */
   readonly gateways?: readonly string[];
   /** Defaults to `POW_BITS`. Lower only in tests. */
   readonly powBits?: number;
@@ -59,6 +62,8 @@ export interface GatewayReport {
   readonly items: number;
   readonly pages: number;
   readonly error: string | null;
+  readonly saturated: boolean;
+  readonly malformed: number;
 }
 
 export interface DaySource {
@@ -69,7 +74,12 @@ export interface DaySource {
   readonly rejected: readonly ItemRejection[];
   readonly disagreements: readonly Disagreement[];
   readonly gateways: readonly GatewayReport[];
-  /** False when a gateway did not list the whole day or an item's data could not be read: do not pay on it. */
+  /**
+   * True when one gateway listed `SATURATION_ITEMS` distinct ids of one kind in the blocks of the day.
+   * Nothing is read then: no run, no link, and `complete` is false. Nobody is paid on that day.
+   */
+  readonly saturated: boolean;
+  /** False when the day is saturated, a gateway did not list the whole day or an item's data could not be read: do not pay on it. */
   readonly complete: boolean;
 }
 
@@ -84,25 +94,36 @@ interface KindRead {
   readonly accepted: readonly Accepted[];
   readonly rejected: readonly ItemRejection[];
   readonly disagreements: readonly Disagreement[];
-  readonly gateways: readonly GatewayReport[];
+}
+
+interface KindListings {
+  readonly kind: DepositKind;
+  readonly listings: readonly GatewayListing[];
 }
 
 interface Context {
   readonly fetch: Fetch;
   readonly subtle: ItemCrypto;
+  /** In the order of their origins. */
   readonly gateways: readonly string[];
   readonly maxPages: number;
   /** The heights of the day on each gateway, as that gateway reports its blocks. */
   readonly heights: ReadonlyMap<string, Result<HeightRange | null, string>>;
 }
 
-const CONCURRENCY = 8;
+// arweave.net served 83 /raw a second 32 at a time on 2026-12-08, 23 a second 8 at a time.
+const CONCURRENCY = 32;
 const UTF8_STRICT = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 const compareText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
+// At most CONCURRENCY calls at once; each one that ends lets the next start. Results in input order.
 async function mapLimited<T, R>(items: readonly T[], fn: (item: T) => Promise<R>): Promise<R[]> {
-  const out: R[] = [];
-  for (let i = 0; i < items.length; i += CONCURRENCY) out.push(...(await Promise.all(items.slice(i, i + CONCURRENCY).map(fn))));
+  const out = new Array<R>(items.length);
+  let next = 0;
+  const worker = async (): Promise<void> => {
+    for (let i = next++; i < items.length; i = next++) out[i] = await fn(items[i]!);
+  };
+  await Promise.all(Array.from({ length: Math.min(CONCURRENCY, items.length) }, worker));
   return out;
 }
 
@@ -139,7 +160,21 @@ interface Verified {
   readonly label: DepositLabel;
 }
 
-// Cheap checks on every copy, the block on all of them, then the data of each passing copy until one verifies.
+// The data of one listing, asked of the gateway that listed it, then of every other one:
+// any of them may serve it, and the bytes are checked against the listing whoever serves them.
+async function fetchChecked(candidate: Listed, ctx: Context): Promise<Check<Uint8Array>> {
+  const { gateway, item } = candidate.copy;
+  let first: Check<never> | null = null;
+  for (const source of [gateway, ...ctx.gateways.filter((g) => g !== gateway)]) {
+    const data = await fetchItemData(source, item.id, item.size, ctx.fetch);
+    const verdict = data.ok ? await checkData(candidate, data.value, ctx.subtle) : reject(data.error === "too-large" ? "size-mismatch" : "unavailable", data.error);
+    if (verdict.ok) return verdict;
+    first ??= verdict;
+  }
+  return first ?? reject("unavailable");
+}
+
+// Cheap checks on every copy, the block on all of them, then the data of each distinct passing listing until one verifies.
 async function judge(copies: readonly Copy[], scope: DayScope, ctx: Context): Promise<Check<Verified>> {
   const listed = copies.map((copy) => checkListing(copy, scope));
   const passing = listed.flatMap((check) => (check.ok ? [check.value] : []));
@@ -147,11 +182,10 @@ async function judge(copies: readonly Copy[], scope: DayScope, ctx: Context): Pr
   if (passing.length === 0 && !head.ok) return head;
   const window = checkWindow(copies, scope.day);
   if (!window.ok) return window;
+  const distinct = passing.filter((c, i) => passing.findIndex((d) => listingKey(d.copy.item) === listingKey(c.copy.item)) === i);
   let first: Check<never> | null = null;
-  for (const candidate of passing) {
-    const { gateway, item } = candidate.copy;
-    const data = await fetchItemData(gateway, item.id, item.size, ctx.fetch);
-    const verdict = data.ok ? await checkData(candidate, data.value, ctx.subtle) : reject(data.error === "too-large" ? "size-mismatch" : "unavailable", data.error);
+  for (const candidate of distinct) {
+    const verdict = await fetchChecked(candidate, ctx);
     if (verdict.ok) return pass({ height: window.value, data: verdict.value, label: candidate.label });
     first ??= verdict;
   }
@@ -193,14 +227,17 @@ function dropDuplicates(accepted: readonly Accepted[], kind: DepositKind): { rea
 // Only the blocks of the day are asked for, so junk posted after the cutoff, in advance or still pending cannot fill the pages.
 async function listDay(gateway: string, tags: readonly TagFilter[], ctx: Context): Promise<GatewayListing> {
   const heights = ctx.heights.get(gateway)!;
-  if (!heights.ok) return { gateway, items: [], pages: 0, error: heights.error };
-  if (heights.value === null) return { gateway, items: [], pages: 0, error: null };
+  if (!heights.ok) return { gateway, items: [], pages: 0, error: heights.error, saturated: false, malformed: 0 };
+  if (heights.value === null) return { gateway, items: [], pages: 0, error: null, saturated: false, malformed: 0 };
   return listItems(gateway, tags, heights.value, ctx.fetch, ctx.maxPages);
 }
 
-async function readKind(kind: DepositKind, scope: Omit<DayScope, "kind">, ctx: Context): Promise<KindRead> {
+async function listKind(kind: DepositKind, scope: Omit<DayScope, "kind">, ctx: Context): Promise<KindListings> {
   const filter = dayFilter(scope.network, kind, scope.day);
-  const listings = await Promise.all(ctx.gateways.map((g) => listDay(g, filter, ctx)));
+  return { kind, listings: await Promise.all(ctx.gateways.map((g) => listDay(g, filter, ctx))) };
+}
+
+async function readKind({ kind, listings }: KindListings, scope: Omit<DayScope, "kind">, ctx: Context): Promise<KindRead> {
   const copies = unionCopies(listings);
   const ids = [...copies.keys()].sort(compareText);
   const listedEverywhere = listings.every((l) => l.error === null);
@@ -218,29 +255,49 @@ async function readKind(kind: DepositKind, scope: Omit<DayScope, "kind">, ctx: C
     accepted: kept.sort((a, b) => compareText(a.id, b.id)),
     rejected: [...rejected, ...duplicates],
     disagreements: ids.flatMap((id) => disagreementsOf(id, kind, copies.get(id)!, ctx.gateways, listedEverywhere)),
-    gateways: listings.map((l) => ({ gateway: l.gateway, kind, items: l.items.length, pages: l.pages, error: l.error })),
   };
 }
 
 const byIdThenKind = (a: { readonly id: string; readonly kind: string }, b: { readonly id: string; readonly kind: string }): number =>
   compareText(a.id, b.id) || compareText(a.kind, b.kind);
 
+const reportOf = (kind: DepositKind, l: GatewayListing): GatewayReport => ({
+  gateway: l.gateway,
+  kind,
+  items: l.items.length,
+  pages: l.pages,
+  error: l.error,
+  saturated: l.saturated,
+  malformed: l.malformed,
+});
+
 /**
  * The runs and links of one day, read from every gateway, checked without trusting any of them,
  * in an order that depends on nothing but the items. Feed `replays` to `rankDay` and `links` to `resolveLinks`.
+ * Every kind is listed on every gateway first: one saturated listing stops the day before any download.
  */
 export async function readDay(opts: ReadDayOptions): Promise<DaySource> {
   const subtle = opts.subtle ?? defaultSubtle();
   if (!(await ed25519Ready(subtle))) throw new Error("readDay: this Web Crypto cannot verify Ed25519, so no item can be checked");
-  const gatewayList = opts.gateways ?? DEFAULT_GATEWAYS;
+  const gatewayList = [...new Set(opts.gateways ?? DEFAULT_GATEWAYS)].sort(compareText);
   const heights = await Promise.all(gatewayList.map(async (g) => [g, await dayHeights(g, opts.day, opts.fetch)] as const));
-  const ctx: Context = { fetch: opts.fetch, subtle, gateways: gatewayList, maxPages: opts.maxPages ?? MAX_PAGES, heights: new Map(heights) };
+  const ctx: Context = {
+    fetch: opts.fetch,
+    subtle,
+    gateways: gatewayList,
+    maxPages: opts.maxPages ?? MAX_PAGES,
+    heights: new Map(heights),
+  };
   const scope = { day: opts.day, network: opts.network, powBits: opts.powBits ?? POW_BITS };
+  const listed = await Promise.all(DEPOSIT_KINDS.map((kind) => listKind(kind, scope, ctx)));
+  const gateways = listed.flatMap(({ kind, listings }) => listings.map((l) => reportOf(kind, l)));
+  if (gateways.some((g) => g.saturated)) {
+    return { day: opts.day, network: opts.network, replays: [], links: [], rejected: [], disagreements: [], gateways, saturated: true, complete: false };
+  }
   const reads: KindRead[] = [];
-  for (const kind of DEPOSIT_KINDS) reads.push(await readKind(kind, scope, ctx));
+  for (const kindListings of listed) reads.push(await readKind(kindListings, scope, ctx));
   const [replays, links] = reads as [KindRead, KindRead];
   const rejected = reads.flatMap((r) => r.rejected).sort(byIdThenKind);
-  const gateways = reads.flatMap((r) => r.gateways);
   return {
     day: opts.day,
     network: opts.network,
@@ -249,6 +306,7 @@ export async function readDay(opts: ReadDayOptions): Promise<DaySource> {
     rejected,
     disagreements: reads.flatMap((r) => r.disagreements).sort(byIdThenKind),
     gateways,
+    saturated: false,
     complete: gateways.every((g) => g.error === null) && !rejected.some((r) => r.reason === "unavailable"),
   };
 }

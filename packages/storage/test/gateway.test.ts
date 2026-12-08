@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { utf8 } from "@baton/engine";
-import { DEFAULT_GATEWAYS, fetchItemData, listItems } from "../src/gateway";
+import { DEFAULT_GATEWAYS, fetchItemData, listItems, MAX_PAGES, SATURATION_ITEMS } from "../src/gateway";
 import type { TagFilter } from "../src/deposit-tags";
 import type { HeightRange } from "../src/graphql";
 import type { Fetch } from "../src/types";
@@ -92,6 +92,38 @@ describe("listItems", () => {
     const repeated = await listItems(GW, FILTER, ALL, once(repeat));
     expect(repeated.error).toBe("stalled");
     expect(repeated.items).toHaveLength(1);
+  });
+});
+
+describe("listItems on a day flooded with items (V1, WF-01)", () => {
+  const RANGE: HeightRange = { min: 1000, max: 1_000_000 };
+  const before = (count: number): Hosted[] => hosted(count).map((h, i) => ({ ...h, id: `early-${i}`.padEnd(43, "e"), block: { height: i, timestamp: i } }));
+
+  test("10,000 distinct ids in the range saturate the listing: it stops there, 200 pages being only the guard", async () => {
+    expect(SATURATION_ITEMS).toBe(10_000);
+    expect(MAX_PAGES).toBe(200);
+    const net = fakeNetwork(gateway(GW, hosted(10_050)));
+
+    const listing = await listItems(GW, FILTER, RANGE, net.fetch);
+
+    expect(listing).toMatchObject({ pages: 100, error: null, saturated: true, malformed: 0 });
+    expect(listing.items).toHaveLength(10_000);
+  });
+
+  test("repeats and items outside the range do not count, even past 100 pages", async () => {
+    const items = hosted(9_999);
+    const net = fakeNetwork(gateway(GW, [...before(600), ...items, ...items.slice(0, 500)], { ignoreFilter: true }));
+
+    const listing = await listItems(GW, FILTER, RANGE, net.fetch);
+
+    expect(listing).toMatchObject({ pages: 111, error: null, saturated: false });
+    expect(new Set(listing.items.map((i) => i.id)).size).toBe(9_999);
+  });
+
+  test("one more distinct id in the range and the listing is saturated", async () => {
+    const items = hosted(10_000);
+    const net = fakeNetwork(gateway(GW, [...before(600), ...items, ...items.slice(0, 500)], { ignoreFilter: true }));
+    expect(await listItems(GW, FILTER, RANGE, net.fetch)).toMatchObject({ error: null, saturated: true });
   });
 });
 

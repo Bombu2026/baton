@@ -54,7 +54,13 @@ export interface GatewayBehaviour {
   readonly ignoreFilter?: boolean;
   /** Defaults to `DEFAULT_CHAIN`. */
   readonly chain?: FakeChain;
+  /** Ids GraphQL leaves out though `/raw` serves them, like a gateway that skipped a bundle. */
+  readonly unlisted?: readonly string[];
+  /** Rewrites each GraphQL node it serves, like a gateway whose format drifted. */
+  readonly drift?: (node: GraphqlNode) => GraphqlNode;
 }
+
+export type GraphqlNode = Readonly<Record<string, unknown>>;
 
 export interface FakeGateway {
   readonly origin: string;
@@ -118,7 +124,7 @@ function blocks(chain: FakeChain, vars: GraphqlBody["variables"]): Response {
 const byHeight = (a: Hosted, b: Hosted): number =>
   (a.block?.height ?? Number.MAX_SAFE_INTEGER) - (b.block?.height ?? Number.MAX_SAFE_INTEGER) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
-function node(item: Hosted) {
+function node(item: Hosted): GraphqlNode {
   return {
     id: item.id,
     signature: item.signature,
@@ -135,11 +141,14 @@ function graphql(gw: FakeGateway, body: GraphqlBody): Response {
   if (gw.behaviour.graphqlStatus !== undefined) return new Response("{}", { status: gw.behaviour.graphqlStatus });
   if (/\bblocks\(/.test(body.query)) return blocks(gw.behaviour.chain ?? DEFAULT_CHAIN, body.variables);
   const size = gw.behaviour.pageSize ?? PAGE_SIZE;
-  const kept = (item: Hosted): boolean => gw.behaviour.ignoreFilter === true || (matches(item, body.variables.tags) && inBlocks(item, body.variables.block));
+  const hidden = new Set(gw.behaviour.unlisted ?? []);
+  const kept = (item: Hosted): boolean =>
+    !hidden.has(item.id) && (gw.behaviour.ignoreFilter === true || (matches(item, body.variables.tags) && inBlocks(item, body.variables.block)));
   const all = gw.hosted.filter(kept).sort(byHeight);
   const start = body.variables.after == null ? 0 : Number(body.variables.after) + 1;
   const page = all.slice(start, start + size);
-  const edges = page.map((item, i) => ({ cursor: String(start + i), node: node(item) }));
+  const drift = gw.behaviour.drift ?? ((n: GraphqlNode): GraphqlNode => n);
+  const edges = page.map((item, i) => ({ cursor: String(start + i), node: drift(node(item)) }));
   return Response.json({ data: { transactions: { pageInfo: { hasNextPage: start + size < all.length }, edges } } });
 }
 

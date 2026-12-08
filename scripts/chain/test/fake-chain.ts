@@ -33,7 +33,9 @@ export type Ledger = {
   readonly lamports: ReadonlyMap<string, bigint>;
 };
 export type Fault = { readonly method: string; readonly status: number; readonly retryAfter?: string };
-type Landed = { readonly signature: string; readonly bytes: Uint8Array; readonly slot: number; readonly keys: readonly string[] };
+/** Any other account the chain holds: a mint, a program, a data account. */
+export type RawAccount = { readonly owner: Address; readonly executable: boolean; readonly data: Uint8Array; readonly lamports: bigint };
+type Landed = { readonly signature: string; readonly bytes: Uint8Array; readonly slot: number; readonly blockTime: bigint; readonly keys: readonly string[] };
 type Exec = { readonly err: unknown; readonly ledger: Ledger; readonly units: number };
 
 const UNITS = { computeBudget: 150, createAta: 4_000, existingAta: 1_500, pay: 29_000, init: 3_000, rotate: 2_500 } as const;
@@ -64,10 +66,13 @@ export class FakeChain {
   height = 1_000;
   heightStep = 1;
   dropTransactions = 0;
+  /** A lagging RPC node: transactions land, their statuses read null. */
+  hideStatuses = false;
+  readonly accounts = new Map<string, RawAccount>();
   readonly faults: Fault[] = [];
   readonly calls: string[] = [];
   readonly landed: Landed[] = [];
-  onHeight: ((height: number) => void) | null = null;
+  onHeight: ((height: number) => void | Promise<void>) | null = null;
   private readonly blockhashes = new Map<string, number>();
   private readonly dropped = new Set<string>();
   private blockhashCount = 0;
@@ -113,7 +118,7 @@ export class FakeChain {
   private commit(tx: Transaction, ledger: Ledger): void {
     this.ledger = ledger;
     const keys = tx.message.accountKeys.map(addressToBase58);
-    this.landed.unshift({ signature: transactionId(tx), bytes: serializeTransaction(tx), slot: this.height, keys });
+    this.landed.unshift({ signature: transactionId(tx), bytes: serializeTransaction(tx), slot: this.height, blockTime: this.now, keys });
   }
 
   private async handle(method: string, params: readonly unknown[]): Promise<{ result: unknown } | { error: unknown }> {
@@ -126,7 +131,7 @@ export class FakeChain {
       }
       case "getBlockHeight":
         this.height += this.heightStep;
-        this.onHeight?.(this.height);
+        await this.onHeight?.(this.height);
         return { result: this.height };
       case "getAccountInfo":
         return { result: { context, value: this.accountJson(String(params[0]), this.ledger) } };
@@ -138,17 +143,19 @@ export class FakeChain {
         const signatures = params[0] as string[];
         const value = signatures.map((s) => {
           const tx = this.landed.find((l) => l.signature === s);
-          return tx === undefined ? null : { slot: tx.slot, confirmations: null, err: null, confirmationStatus: "confirmed" };
+          return tx === undefined || this.hideStatuses ? null : { slot: tx.slot, confirmations: null, err: null, confirmationStatus: "confirmed" };
         });
         return { result: { context, value } };
       }
       case "getSignaturesForAddress": {
         const address = String(params[0]);
-        const limit = (params[1] as { limit?: number } | undefined)?.limit ?? 1000;
-        const value = this.landed
-          .filter((l) => l.keys.includes(address))
-          .slice(0, limit)
-          .map((l) => ({ signature: l.signature, slot: l.slot, err: null, memo: null, blockTime: null, confirmationStatus: "confirmed" }));
+        const options = (params[1] ?? {}) as { limit?: number; before?: string };
+        const limit = options.limit ?? 1000;
+        const touched = this.landed.filter((l) => l.keys.includes(address));
+        const start = options.before === undefined ? 0 : touched.findIndex((l) => l.signature === options.before) + 1;
+        const value = touched
+          .slice(start, start + limit)
+          .map((l) => ({ signature: l.signature, slot: l.slot, err: null, memo: null, blockTime: Number(l.blockTime), confirmationStatus: "confirmed" }));
         return { result: value };
       }
       case "getTransaction": {
@@ -269,10 +276,10 @@ export class FakeChain {
   }
 
   private accountJson(address: string, ledger: Ledger): unknown {
-    const json = (owner: Address, data: Uint8Array, lamports = 2_000_000n) => ({
+    const json = (owner: Address, data: Uint8Array, lamports = 2_000_000n, executable = false) => ({
       lamports: Number(lamports),
       owner: addressToBase58(owner),
-      executable: false,
+      executable,
       data: [base64Encode(data), "base64"],
       rentEpoch: 0,
       space: data.length,
@@ -286,6 +293,8 @@ export class FakeChain {
     }
     const token = ledger.tokens.get(address);
     if (token !== undefined) return json(PROGRAM_IDS.token2022Program, tokenData(this.config.mint, token.owner, token.amount));
+    const raw = this.accounts.get(address);
+    if (raw !== undefined) return json(raw.owner, raw.data, raw.lamports, raw.executable);
     const lamports = ledger.lamports.get(address);
     return lamports === undefined ? null : json(PROGRAM_IDS.systemProgram, new Uint8Array(0), lamports);
   }

@@ -57,7 +57,7 @@ export {
   type Page,
   type PageProblem,
 } from "./graphql";
-export { DEFAULT_GATEWAYS, fetchItemData, listItems, MAX_PAGES, type GatewayListing } from "./gateway";
+export { DEFAULT_GATEWAYS, fetchItemData, listItems, MAX_PAGES, SATURATION_ITEMS, type GatewayListing } from "./gateway";
 export { dayHeights } from "./day-heights";
 export { SECONDS_PER_DAY, type ItemRejectReason } from "./item-checks";
 export {

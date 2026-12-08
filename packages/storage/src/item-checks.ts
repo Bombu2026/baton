@@ -7,12 +7,14 @@ import type { DepositKind, Network } from "./types";
 
 /**
  * Why an item does not reach the ranking, in the order the checks run.
+ * Listed by a gateway in a node no gateway could read: `unreadable`. It leaves the day incomplete.
  * Listing only: `bad-tags`, `wrong-network`, `wrong-kind`, `wrong-day`, `too-large`, `unsupported-item`,
  * `bad-pow`, `id-mismatch`, then the block: `pending`, `before-day`, `after-cutoff`.
  * Data: `unavailable`, `size-mismatch`, `digest-mismatch`, `bad-signature`.
  * Content: `bad-encoding`, `parse-*`, `tag-mismatch`, `invalid-player`, then `duplicate-content`.
  */
 export type ItemRejectReason =
+  | "unreadable"
   | "bad-tags"
   | "wrong-network"
   | "wrong-kind"

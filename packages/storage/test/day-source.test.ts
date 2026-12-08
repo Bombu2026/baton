@@ -39,13 +39,33 @@ describe("readDay on what an honest browser deposits", () => {
 
     expect(source.replays).toEqual([{ id: run.id, height: 10, replay: serializeReplay(replay) }]);
     expect(source.links).toEqual([{ id: linked.id, height: 12, link: serializeLink(link) }]);
-    expect(source).toMatchObject({ day: DAY, network: "devnet", rejected: [], disagreements: [], complete: true });
+    expect(source).toMatchObject({ day: DAY, network: "devnet", rejected: [], disagreements: [], saturated: false, complete: true });
     expect(source.gateways).toEqual([
-      { gateway: GW_A, kind: "replay", items: 1, pages: 1, error: null },
-      { gateway: GW_B, kind: "replay", items: 1, pages: 1, error: null },
-      { gateway: GW_A, kind: "link", items: 1, pages: 1, error: null },
-      { gateway: GW_B, kind: "link", items: 1, pages: 1, error: null },
+      { gateway: GW_A, kind: "replay", items: 1, pages: 1, error: null, saturated: false, malformed: 0 },
+      { gateway: GW_B, kind: "replay", items: 1, pages: 1, error: null, saturated: false, malformed: 0 },
+      { gateway: GW_A, kind: "link", items: 1, pages: 1, error: null, saturated: false, malformed: 0 },
+      { gateway: GW_B, kind: "link", items: 1, pages: 1, error: null, saturated: false, malformed: 0 },
     ]);
+  });
+
+  test("downloads up to 32 items at a time", async () => {
+    const items = await Promise.all(Array.from({ length: 70 }, (_, i) => runItem(honestReplay(testPlayer(300 + i), 30))));
+    const net = both(...items.map((item, i) => hostedOf(item, inDay(1 + i))));
+    let inFlight = 0;
+    let peak = 0;
+    const slow: typeof net.fetch = async (url, init) => {
+      if (init?.method === "POST") return net.fetch(url, init);
+      inFlight += 1;
+      peak = Math.max(peak, inFlight);
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      inFlight -= 1;
+      return net.fetch(url, init);
+    };
+
+    const source = await readDay(options(slow));
+
+    expect(source.replays).toHaveLength(70);
+    expect(peak).toBe(32);
   });
 
   test("downloads each accepted item once, from the first gateway that lists it", async () => {

@@ -9,14 +9,16 @@ import {
   type FetchLike,
   type Transaction,
 } from "@baton/chain";
+import { payoutWindow } from "./window";
 
-// The two history reads `watch` needs and @baton/chain does not offer yet:
+// The two history reads `watch` and `pay` need and @baton/chain does not offer yet:
 // getSignaturesForAddress and getTransaction, in base64, at `confirmed`. Same retry rules as
 // the chain client: 429, 500 and 502 to 504, network errors; Retry-After in seconds.
 
-export type SignatureInfo = { readonly signature: string; readonly err: unknown };
+export type SignatureInfo = { readonly signature: string; readonly err: unknown; readonly blockTime: bigint | null };
 export type HistoryReader = {
-  readonly recentSignatures: (address: string, limit: number) => Promise<readonly SignatureInfo[]>;
+  /** Newest first; with `before`, the page that follows that signature. */
+  readonly recentSignatures: (address: string, limit: number, before?: string) => Promise<readonly SignatureInfo[]>;
   readonly transactionBytes: (signature: string) => Promise<{ readonly bytes: Uint8Array; readonly err: unknown } | null>;
 };
 export type HistoryOptions = {
@@ -34,9 +36,15 @@ const BASE_DELAY_MS = 500;
 const DESTINATION_INDEX = (ABI_INSTRUCTIONS.find((i) => i.name === "pay")?.accounts ?? []).findIndex((a) => a.name === "destination");
 const PAY_DISCRIMINATOR = ABI_INSTRUCTIONS.find((i) => i.name === "pay")?.discriminator;
 const DAY_END = 9;
+export const HISTORY_PAGE = 100;
+// The bound of one search: a flood of transactions on State costs at most this many reads.
+export const MAX_HISTORY_SIGNATURES = 1_000;
+// blockTime and the Clock the program reads may differ a little: the window is widened by this.
+const CLOCK_MARGIN_SECONDS = 600n;
 
 type Json = Readonly<Record<string, unknown>>;
 const isRecord = (value: unknown): value is Json => typeof value === "object" && value !== null && !Array.isArray(value);
+const blockTimeOf = (value: unknown): bigint | null => (typeof value === "number" && Number.isSafeInteger(value) ? BigInt(value) : null);
 
 export function createHistoryReader(options: HistoryOptions): HistoryReader {
   const fetchFn: FetchLike = options.fetch ?? ((url, init) => fetch(url, init));
@@ -66,10 +74,11 @@ export function createHistoryReader(options: HistoryOptions): HistoryReader {
   }
 
   return {
-    async recentSignatures(address, limit) {
-      const result = await call("getSignaturesForAddress", [address, { limit, commitment: "confirmed" }]);
+    async recentSignatures(address, limit, before) {
+      const config = { limit, commitment: "confirmed", ...(before === undefined ? {} : { before }) };
+      const result = await call("getSignaturesForAddress", [address, config]);
       if (!Array.isArray(result)) throw new RpcError("invalid-response", "getSignaturesForAddress: not a list");
-      return result.filter(isRecord).map((entry) => ({ signature: String(entry.signature), err: entry.err ?? null }));
+      return result.filter(isRecord).map((entry) => ({ signature: String(entry.signature), err: entry.err ?? null, blockTime: blockTimeOf(entry.blockTime) }));
     },
     async transactionBytes(signature) {
       const config = { encoding: "base64", commitment: "confirmed", maxSupportedTransactionVersion: 0 };
@@ -99,17 +108,42 @@ function payOf(tx: Transaction, config: ClusterConfig, day: bigint): Omit<FoundP
   return null;
 }
 
-// The successful `pay` of `day` among the latest transactions that touched State. Versioned or
-// unreadable transactions (anyone may add State as a read-only key) are skipped.
-export async function findPayment(history: HistoryReader, config: ClusterConfig, stateAddress: string, day: bigint, limit: number): Promise<FoundPayment | null> {
-  for (const entry of await history.recentSignatures(stateAddress, limit)) {
-    if (entry.err !== null) continue;
-    const found = await history.transactionBytes(entry.signature);
-    if (found === null || found.err !== null) continue;
-    const tx = deserializeTransaction(found.bytes);
-    if (!tx.ok) continue;
-    const pay = payOf(tx.value, config, day);
-    if (pay !== null) return { signature: entry.signature, ...pay };
+async function payIn(history: HistoryReader, config: ClusterConfig, day: bigint, entry: SignatureInfo): Promise<FoundPayment | null> {
+  if (entry.err !== null) return null;
+  const found = await history.transactionBytes(entry.signature);
+  if (found === null || found.err !== null) return null;
+  const tx = deserializeTransaction(found.bytes);
+  if (!tx.ok) return null;
+  const pay = payOf(tx.value, config, day);
+  return pay === null ? null : { signature: entry.signature, ...pay };
+}
+
+// The successful `pay` of `day` in the history of State, newest first, page by page. The program
+// takes it only inside the payout window: the search ends at the first transaction older than
+// the window, and skips unread those after it. Versioned or unreadable transactions (anyone may
+// add State as a read-only key) are skipped. At most `maxSignatures` are looked at.
+export async function findPayment(
+  history: HistoryReader,
+  config: ClusterConfig,
+  stateAddress: string,
+  day: bigint,
+  maxSignatures: number = MAX_HISTORY_SIGNATURES,
+): Promise<FoundPayment | null> {
+  const { open, end } = payoutWindow(day);
+  const earliest = open - CLOCK_MARGIN_SECONDS;
+  const latest = end + CLOCK_MARGIN_SECONDS;
+  let before: string | undefined;
+  for (let seen = 0; seen < maxSignatures; ) {
+    const limit = Math.min(HISTORY_PAGE, maxSignatures - seen);
+    const page = await history.recentSignatures(stateAddress, limit, before);
+    for (const entry of page) {
+      if (entry.blockTime !== null && entry.blockTime < earliest) return null;
+      const pay = entry.blockTime !== null && entry.blockTime >= latest ? null : await payIn(history, config, day, entry);
+      if (pay !== null) return pay;
+    }
+    if (page.length < limit) return null;
+    seen += page.length;
+    before = page.at(-1)?.signature;
   }
   return null;
 }

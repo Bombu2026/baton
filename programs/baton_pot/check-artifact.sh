@@ -11,9 +11,10 @@
 # cmp: `solana-verify get-executable-hash` drops trailing zeros, shasum does not.
 # tests-svm has no `mainnet` feature: its default constants are mainnet's.
 #
-# Order: `./build.sh <cluster>` first, since it deletes target/deploy/*.so. Then
-# `solana-verify build`, then this script, then write-buffer. Exit 1 on any
-# difference or failed test: the deployment stops there.
+# Order: `./build.sh <cluster>` first, since it deletes target/deploy/*.so and
+# leaves none there. Then `solana-verify build`, then this script, then
+# write-buffer. Exit 1 on any difference or failed test: the deployment stops
+# there.
 
 set -euo pipefail
 
@@ -42,7 +43,7 @@ case "$CLUSTER" in
     *) echo "unknown cluster: $CLUSTER" >&2; usage ;;
 esac
 
-require_file "$2" "artifact"
+require_file "$2" "artifact (run solana-verify build after ./build.sh $CLUSTER)"
 artifact="$(absolute "$2")"
 readonly ARTIFACT="$artifact"
 if [ "$#" -eq 3 ]; then

@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
+import { DEFAULT_GATEWAYS, TURBO_UPLOAD_URL } from '@baton/storage';
 import { BATON_DECIMALS, BATON_MINT, NETWORK, POT_ADDRESS, RPC_URL, TOKEN_2022_PROGRAM_ID } from './config';
-import { RPC_ORIGIN_SLOT, withRpcOrigin } from './csp';
+import { ARWEAVE_ORIGINS, CONNECT_SLOT, connectOrigins, withConnectOrigins } from './csp';
 import { NETWORKS, selectNetwork } from './networks';
 
 const INDEX_HTML = new URL('../index.html', import.meta.url);
@@ -31,26 +32,42 @@ describe('site config', () => {
 });
 
 describe('content security policy', () => {
-  test('index.html leaves one slot for the RPC origin in connect-src', async () => {
+  test('index.html leaves one slot for the reachable origins in connect-src', async () => {
     const html = await Bun.file(INDEX_HTML).text();
 
-    expect(cspDirective(html, 'connect-src')).toEqual(["'self'", RPC_ORIGIN_SLOT]);
-    expect(html.split(RPC_ORIGIN_SLOT)).toHaveLength(2);
+    expect(cspDirective(html, 'connect-src')).toEqual(["'self'", CONNECT_SLOT]);
+    expect(html.split(CONNECT_SLOT)).toHaveLength(2);
   });
 
-  test('lets each network reach its RPC and nothing else', async () => {
+  test('names the Turbo upload service and the gateways @baton/storage uses', () => {
+    expect(ARWEAVE_ORIGINS).toEqual([new URL(TURBO_UPLOAD_URL).origin, ...DEFAULT_GATEWAYS.map((gateway) => new URL(gateway).origin)]);
+  });
+
+  test('lets devnet reach its RPC, Turbo and the gateways, and nothing else', async () => {
     const html = await Bun.file(INDEX_HTML).text();
 
-    for (const network of Object.values(NETWORKS)) {
-      expect(cspDirective(withRpcOrigin(html, network.rpcUrl), 'connect-src')).toEqual(["'self'", new URL(network.rpcUrl).origin]);
-    }
+    expect(cspDirective(withConnectOrigins(html, NETWORKS.devnet), 'connect-src')).toEqual([
+      "'self'",
+      new URL(NETWORKS.devnet.rpcUrl).origin,
+      'https://upload.ardrive.io',
+      'https://turbo-gateway.com',
+      'https://arweave.net',
+    ]);
   });
 
-  test('refuses a page without the slot, so the build cannot ship a CSP that misses the RPC', () => {
-    expect(() => withRpcOrigin('<html></html>', NETWORKS.devnet.rpcUrl)).toThrow();
+  test('keeps Arweave out of reach while the network has no pot', async () => {
+    const html = await Bun.file(INDEX_HTML).text();
+
+    expect(NETWORKS.mainnet.potAddress).toBeNull();
+    expect(cspDirective(withConnectOrigins(html, NETWORKS.mainnet), 'connect-src')).toEqual(["'self'", new URL(NETWORKS.mainnet.rpcUrl).origin]);
+    expect(connectOrigins({ ...NETWORKS.devnet, potAddress: null })).toEqual([new URL(NETWORKS.devnet.rpcUrl).origin]);
+  });
+
+  test('refuses a page without the slot, so the build cannot ship a CSP that misses an origin', () => {
+    expect(() => withConnectOrigins('<html></html>', NETWORKS.devnet)).toThrow();
   });
 
   test('refuses an RPC that is not HTTPS', () => {
-    expect(() => withRpcOrigin(`connect-src 'self' ${RPC_ORIGIN_SLOT}`, 'http://api.devnet.solana.com')).toThrow();
+    expect(() => withConnectOrigins(`connect-src 'self' ${CONNECT_SLOT}`, { ...NETWORKS.devnet, rpcUrl: 'http://api.devnet.solana.com' })).toThrow();
   });
 });

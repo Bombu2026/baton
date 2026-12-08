@@ -1,12 +1,12 @@
 import { beforeAll, describe, expect, test } from "bun:test";
 import { clusterConfig } from "@baton/chain";
 import { concatBytes, sha256, toHex, utf8, type Replay } from "@baton/engine";
-import { buildDeposit, DEFAULT_GATEWAYS, type Network, type SignedItem } from "@baton/storage";
+import { buildDeposit, dayFilter, DEFAULT_GATEWAYS, SATURATION_ITEMS, type Network, type SignedItem } from "@baton/storage";
 import { parseCliArgs, runCli, USAGE } from "../src/cli-core";
 import { main } from "../src/cli";
 import { DAY, honestReplay, registry, testPlayer, toyCalendar } from "./fixtures";
 import { linkOf, newGuest, type TestGuest } from "./link-fixtures";
-import { inDay } from "../../storage/test/day-fixtures";
+import { CUTOFF, inDay } from "../../storage/test/day-fixtures";
 import { fakeNetwork, gateway, hostedOf, type Hosted } from "../../storage/test/fake-gateway";
 import { newSigner } from "../../storage/test/keys";
 
@@ -173,9 +173,72 @@ describe("runCli --arweave", () => {
     expect(out).toEqual({ code: 2, stdout: "", stderr: "no game scheduled for this day\n" });
   });
 
+  test("prints the same bytes whatever the page sizes, the --gateways order or the items tagged for the day outside it (V7)", async () => {
+    const late = await deposit({ kind: "replay", replay: honestReplay(testPlayer(901), 70, 1, DAY, MAINNET_SALT) });
+    const pending = await deposit({ kind: "replay", replay: honestReplay(testPlayer(902), 70, 1, DAY, MAINNET_SALT) });
+    const later = [...hosted, hostedOf(late, { height: 1_000_001, timestamp: CUTOFF + 60 }), hostedOf(pending, null)];
+    const first = await cli(ARGS);
+    const again = await cli(
+      [...ARGS, "--gateways", `${ARWEAVE_GW},${TURBO_GW}`],
+      fakeNetwork(gateway(TURBO_GW, later, { pageSize: 1 }), gateway(ARWEAVE_GW, [...later].reverse(), { pageSize: 2 })).fetch,
+    );
+
+    expect(again.stdout).toBe(first.stdout);
+    expect(first.report.source.gateways[0]).not.toHaveProperty("pages");
+    expect(first.report.blocked).toBeNull();
+  });
+
   test("main reads with the fetch it is given", async () => {
     const out = await main(ARGS, () => Promise.resolve(games), both().fetch);
     expect(out.code).toBe(0);
     expect(JSON.parse(out.stdout).payable.wallet).toBe(WALLET);
+  });
+});
+
+// Free deposits with the four tags of the listing filter and nothing else, in the blocks of the day.
+const junk = (count: number): Hosted[] =>
+  Array.from({ length: count }, (_, i) => ({
+    id: `junk${i}`.padEnd(43, "x"),
+    signature: "c2ln",
+    owner: "b3du",
+    tags: dayFilter("mainnet", "replay", DAY).map((f) => ({ name: f.name, value: f.values[0]! })),
+    size: 3,
+    data: null,
+    block: inDay(1 + (i % 500)),
+  }));
+
+describe("runCli --arweave on a saturated day (V1, WF-01)", () => {
+  const SATURATED_DIGEST = toHex(sha256(utf8(`baton/saturated/v1|mainnet|${DAY}`)));
+  let honest: Hosted;
+
+  beforeAll(async () => {
+    const guest = await newGuest();
+    honest = hostedOf(await deposit({ kind: "replay", replay: honestReplay(guest.key, 90, 1, DAY, MAINNET_SALT) }), inDay(700));
+  }, 60_000);
+
+  async function cli(args: readonly string[], flooded: string) {
+    const flood = junk(SATURATION_ITEMS);
+    const net = fakeNetwork(...[TURBO_GW, ARWEAVE_GW].map((g) => gateway(g, g === flooded ? [honest, ...flood] : [honest])));
+    const parsed = parseCliArgs(args);
+    if (!parsed.ok) throw new Error(parsed.error);
+    const out = await runCli(parsed.value, games, { fetch: net.fetch });
+    return { ...out, report: JSON.parse(out.stdout), raw: net.requests.filter((r) => r.startsWith("GET ")) };
+  }
+
+  test("publishes blocked: saturated under a fixed digest, pays nobody, reads no run and exits 0", async () => {
+    const out = await cli(ARGS, TURBO_GW);
+
+    expect(out.code).toBe(0);
+    expect(out.report).toMatchObject({ day: DAY, network: "mainnet", game: "toy-taps", blocked: "saturated", winner: null, payable: null, complete: false });
+    expect(out.report.digest).toBe(SATURATED_DIGEST);
+    expect(out.report.source).toEqual({ complete: false, saturated: true, gateways: [], rejected: [], disagreements: [], contested: [] });
+    expect(out.raw).toEqual([]);
+    expect(out.stderr).toContain(`saturated: ${TURBO_GW} replay`);
+  });
+
+  test("the report does not depend on the gateway that saturated nor on the --gateways order", async () => {
+    const first = await cli(ARGS, TURBO_GW);
+    const other = await cli([...ARGS, "--gateways", `${ARWEAVE_GW},${TURBO_GW}`], ARWEAVE_GW);
+    expect(other.stdout).toBe(first.stdout);
   });
 });

@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { simulate, sha256, utf8, type InputEvent } from "@baton/engine";
 import { gamesFromModule, registryFromModule } from "@baton/verifier";
 import * as gamesModule from "./index";
-import { endSummary, gameForDay, games, getGame, getHostedGame, registry } from "./index";
+import { calendar, endSummary, gameForDay, games, getGame, getHostedGame, hostedGameForDay, registry } from "./index";
 import passTheBaton from "./pass-the-baton";
 import { perfectBot } from "./pass-the-baton/bot";
 
@@ -37,10 +37,10 @@ describe("games index", () => {
     expect(getGame("payroll-admin")).toBeUndefined();
   });
 
-  test("rotates through every game, one per day", () => {
-    const week = Array.from({ length: games.length }, (_, day) => gameForDay(day));
-    expect(new Set(week).size).toBe(games.length);
-    expect(gameForDay(20_794 + games.length)).toBe(gameForDay(20_794));
+  test("reads the day's game from the frozen calendar, not from the order of the games", () => {
+    for (const entry of calendar.slice(0, 2 * games.length)) expect(gameForDay(entry.day).definition.id).toBe(entry.game);
+    expect(new Set(calendar.slice(0, games.length).map((entry) => entry.game)).size).toBe(games.length);
+    expect(() => gameForDay(0)).toThrow("gameForDay: day 0 is not on the calendar");
   });
 
   test("refuses a day that is not a non-negative integer", () => {
@@ -83,12 +83,24 @@ describe("games index", () => {
     if (loaded.ok) expect([...loaded.value.keys()]).toEqual([...registry.keys()]);
   });
 
-  test("gives the verifier its calendar, so the ranking never picks the game itself", () => {
+  test("gives the verifier its frozen calendar and its cycles, so the ranking never picks the game itself", () => {
     const loaded = gamesFromModule(gamesModule);
     expect(loaded.ok).toBe(true);
     if (!loaded.ok) return;
-    for (let day = 20_794; day < 20_794 + 2 * games.length; day++) {
-      expect(loaded.value.gameForDay(day)).toBe(gameForDay(day).definition.id);
-    }
+    const last = calendar.at(-1)?.day ?? 0;
+    const days = [...calendar.map((entry) => entry.day), last + 1, last + 2, last + 3, last + 4, last + 36_525];
+    const differing = days.filter((day) => loaded.value.gameForDay(day) !== gameForDay(day).definition.id);
+    expect(differing).toEqual([]);
+    const first = calendar[0]?.day ?? 0;
+    expect(() => loaded.value.gameForDay(first - 1)).toThrow(`calendar: day ${first - 1} has no entry`);
+  });
+
+  test("gives the verifier, for each day, the very engine the site plays that day", () => {
+    const loaded = gamesFromModule(gamesModule);
+    if (!loaded.ok) throw new Error(loaded.error);
+    const last = calendar.at(-1)?.day ?? 0;
+    const days = [calendar[0]?.day ?? 0, last, last + 1, last + 36_525];
+    const differing = days.filter((day) => loaded.value.forDay(day).registry.get(gameForDay(day).definition.id) !== hostedGameForDay(day).definition);
+    expect(differing).toEqual([]);
   });
 });

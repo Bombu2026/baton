@@ -160,7 +160,8 @@ export interface GameSession {
   play(container: HTMLElement, gameId: GameId, options?: PlayOptions): Promise<PlayResult>;
 }
 
-export type EntryStatus = 'verified' | 'pending' | 'diverged';
+/** `unpublished`: a run of this browser that never reached Arweave. It is not ranked and cannot win. */
+export type EntryStatus = 'verified' | 'pending' | 'diverged' | 'unpublished';
 
 export interface LeaderboardEntry {
   /** Null when the run is excluded (replay diverged). */
@@ -178,11 +179,22 @@ export interface LeaderboardEntry {
   readonly runId: string | null;
 }
 
+/**
+ * Where a daily board comes from. `local`: the runs of this browser only. `arweave`: the day as the
+ * gateways list it, replayed here, with the runs of this browser not in a block yet. `partial`: the
+ * same, but a gateway did not list the whole day or an item could not be read. `saturated`: the day
+ * holds more deposits than a gateway lists, so nobody is paid for it. `fallback`: the gateways did
+ * not answer, so the runs of this browser only.
+ */
+export type BoardSource = 'local' | 'arweave' | 'partial' | 'saturated' | 'fallback';
+
 export interface DayBoard {
   readonly game: GameId;
   readonly entries: readonly LeaderboardEntry[];
   /** Runs below the replayed top that were not replayed. */
   readonly unchecked: number;
+  /** Absent means `local`. */
+  readonly source?: BoardSource;
 }
 
 export interface TokenAmount {
@@ -239,10 +251,36 @@ export interface PotInfo {
   get(): Promise<PotSnapshot>;
 }
 
+/**
+ * Where a run stands on its way to Arweave, with the wallet link of its day.
+ * `none`: nothing goes out: the network has no pot, the browser cannot sign, or the run predates publishing.
+ * `working`: the proof of work or the upload is running. `sent`: Turbo has the item; it waits for a block.
+ * `failed`: something did not go; a retry sends the same item again.
+ */
+export type PublishState =
+  | { readonly kind: 'none' }
+  | { readonly kind: 'working' }
+  | { readonly kind: 'sent' }
+  | { readonly kind: 'failed'; readonly message: string };
+
+export interface Publisher {
+  /** False while the network has no pot address: every run stays in this browser. */
+  readonly enabled: boolean;
+  /** `runId` is the id of the run in this browser (`PlayResult.runId`). */
+  runState(runId: string): PublishState;
+  /** True while a proof of work or an upload runs: closing the page now would stop it. */
+  busy(): boolean;
+  /** Sends again whatever of the run's day did not go. Idempotent: the same items, the same ids. */
+  retry(runId: string): void;
+  /** Called on every change of any state. Returns the function that stops it. */
+  subscribe(listener: () => void): () => void;
+}
+
 export interface Services {
   readonly catalog: GameCatalog;
   readonly session: GameSession;
   readonly leaderboard: Leaderboard;
   readonly verifier: ReplayVerifier;
   readonly pot: PotInfo;
+  readonly publisher: Publisher;
 }

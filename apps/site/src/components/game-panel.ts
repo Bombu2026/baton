@@ -5,8 +5,9 @@ import type { Placement, PlayFlow } from '../play/flow';
 import { canvasFontsReady } from '../play/fonts';
 import { canStart, holdsScroll, spaceStarts, type FrameState, type KeyPress } from '../play/keys';
 import { livePreview, prepareLayers, type Preview } from '../play/preview';
-import type { GameInfo, LinkScope, PlayResult } from '../services/types';
+import type { GameInfo, LinkScope, PlayResult, Publisher } from '../services/types';
 import { errorView, readyView, resultView, type RankState, type View } from './game-views';
+import { publishLine } from './publish-line';
 
 // The game frame. It shows today's game alive behind one invitation: the first tap, click or Space
 // starts the run at once, and for a game whose first move is a tap, that same tap plays it. The
@@ -21,6 +22,8 @@ export interface GamePanelDeps {
   readonly onWalletChange: (result: PlayResult | null) => Promise<Placement | null>;
   /** Dev only: sees every frame of a run. */
   readonly probe?: (state: unknown, tick: number) => void;
+  /** Sends daily runs to Arweave on a network with a pot. Absent: nothing is said about publishing. */
+  readonly publisher?: Publisher;
 }
 
 export interface GameChoice {
@@ -88,6 +91,8 @@ export function gamePanel(deps: GamePanelDeps): GamePanel {
   let preview: Preview | null = null;
   let previewCanvas: HTMLCanvasElement | null = null;
   let saveInput: HTMLInputElement | null = null;
+  // The publish line of the result on screen follows the publisher until the view is replaced.
+  let stopPublication: (() => void) | null = null;
 
   // During a run the layer is out of reach: no click, no focus, no key can activate the
   // invitation again. It comes back with the result.
@@ -96,6 +101,8 @@ export function gamePanel(deps: GamePanelDeps): GamePanel {
   };
 
   const show = (view: View): void => {
+    stopPublication?.();
+    stopPublication = null;
     lockLayer(false);
     content.replaceChildren(view.node);
     layer.classList.remove('is-visible');
@@ -163,8 +170,16 @@ export function gamePanel(deps: GamePanelDeps): GamePanel {
     readonly note?: string;
   }
 
+  // Daily runs kept in this browser go to Arweave: their line says how far they got.
+  const publication = (result: PlayResult): { readonly node: HTMLElement; stop(): void } | null => {
+    const publisher = deps.publisher;
+    if (publisher === undefined || !publisher.enabled || result.runId === null || result.mode === 'test') return null;
+    return publishLine(publisher, result.runId);
+  };
+
   const showResult = (result: PlayResult, options: ResultShow = {}): void => {
     lastResult = result;
+    const line = publication(result);
     const view = resultView({
       result,
       wallet: deps.flow.wallet(),
@@ -172,6 +187,7 @@ export function gamePanel(deps: GamePanelDeps): GamePanel {
       editing: options.editing ?? false,
       ...(options.note === undefined ? {} : { note: options.note }),
       ...(options.fresh === true ? { count: { sound: sharedAudioBus(), animate: !prefersReducedMotion() } } : {}),
+      ...(line === null ? {} : { publication: line.node }),
       onSave: async (address) => {
         const outcome = await deps.flow.link(address);
         if (!outcome.ok) return outcome.message;
@@ -182,6 +198,7 @@ export function gamePanel(deps: GamePanelDeps): GamePanel {
       onChangeWallet: () => editWallet(),
     });
     show(view);
+    stopPublication = line === null ? null : () => line.stop();
     saveInput = view.input;
     placeResult(view, options.placement ?? deps.onFinished(result));
   };

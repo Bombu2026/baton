@@ -1,14 +1,15 @@
 import { join } from "node:path";
 import { addressFromBase58, addressToBase58, associatedTokenAddress, PROGRAM_IDS } from "@baton/chain";
 import { bun, exec, get, lastSignature, parsed, sol, spl, text, type Ctx } from "./proc";
-import { payCli, probePay, readTransactions, settleDay, snapshot, type SettledDay, type Tx } from "./day";
+import { payCli, probePay, readTransactions, settleDay, snapshot, type CliRun, type SettledDay, type Tx } from "./day";
 
-// The scenarios of the rehearsal, a to i. Each one returns its verdict and its proof: the
+// The scenarios of the rehearsal, a to j. Each one returns its verdict and its proof: the
 // statuses printed by the real command lines, balances before and after, State as read.
 
 export type Outcome = { readonly id: string; readonly title: string; readonly pass: boolean; readonly proof: string; readonly txs: readonly Tx[] };
 
 const MINT = "8NCqRPB2NsSnVCxCAS4MLVa8AqGkR1qTYmMH3a464BaZ";
+const PROGRAM = "BiQHRvzP5HTEdTaCkcKSYZTYppgVoerjn5PDEWhvmnvo";
 const POT = "AzAi7oP8tnC1Yi3WKDk4XRb3HMttkjYEPh7tAQsmELSB";
 const LATE_DONATION = "234.5";
 // The rent-exempt minimum of a 0-byte account, in SOL: what an attacker sends to the winner's ATA.
@@ -109,6 +110,29 @@ export async function prefundedAta(ctx: Ctx, winner: string): Promise<Outcome> {
     { label: "i: pay", signature: text(cli.out, "signature") },
   ];
   return { id: "i", title: "ATA du gagnant pré-financée en SOL", pass, proof, txs };
+}
+
+type Refusal = { readonly what: string; readonly address: string; readonly settled: SettledDay; readonly cli: CliRun };
+
+async function payTo(ctx: Ctx, day: bigint, what: string, address: string): Promise<Refusal> {
+  const settled = await settleDay(ctx, day, `${what}-${day}`, address);
+  return { what, address, settled, cli: await payCli(ctx, settled, resultKey(ctx)) };
+}
+
+// CHAIN-02: the mint, then the program, pasted as the winner's wallet. Both addresses are on the
+// curve, so the verifier names them payable. pay.ts must refuse them before signing anything.
+export async function notAWallet(ctx: Ctx): Promise<Outcome> {
+  const before = await snapshot(ctx);
+  const day = before.today - 1n;
+  const refusals = [await payTo(ctx, day, "mint", MINT), await payTo(ctx, day, "program", PROGRAM)];
+  const after = await snapshot(ctx);
+  const unchanged = after.stateTotal === before.stateTotal && after.pot === before.pot && after.resultLamports === before.resultLamports;
+  const refused = (r: Refusal): boolean =>
+    r.settled.verifierCode === 0 && r.settled.payable === r.address && r.cli.code === 1 && r.cli.status === "invalid-winner";
+  const pass = unchanged && refusals.every(refused);
+  const said = (r: Refusal): string => `${r.what} payable=${r.settled.payable.slice(0, 8)}… → pay.ts ${r.cli.status} (exit ${r.cli.code}): ${text(r.cli.out, "detail").slice(0, 70)}`;
+  const proof = `J=${day}: ${refusals.map(said).join("; ")}; tx sur State ${before.stateTotal}→${after.stateTotal}; cagnotte ${before.pot}→${after.pot}`;
+  return { id: "j", title: "mint ou programme collé comme wallet", pass, proof, txs: [] };
 }
 
 export async function alreadyPaid(ctx: Ctx, settled: SettledDay): Promise<Outcome> {

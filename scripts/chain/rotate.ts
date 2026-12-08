@@ -6,7 +6,7 @@
 //   bun scripts/chain/rotate.ts send --cluster C --tx BASE64 [--rpc URL]                (online)
 // The blockhash lives about a minute: the four steps must follow each other quickly.
 import { parseArgs } from "./lib/args";
-import { defaultCliDeps, printed, runEntry, sendDepsOf, usage, type CliDeps, type CliResult } from "./lib/cli";
+import { defaultCliDeps, printed, runEntry, secretValues, sendDepsOf, usage, type CliDeps, type CliResult } from "./lib/cli";
 import { resolveCluster, type ResolvedCluster } from "./lib/cluster";
 import { parseWinner } from "./lib/report";
 import { rotateBlockhash, sendRotate, signCold, signNew } from "./lib/rotate";
@@ -71,4 +71,7 @@ export async function rotateMain(argv: readonly string[], deps: CliDeps): Promis
   return step(args.value.values, cluster.value, deps);
 }
 
-if (import.meta.main) await runEntry(() => rotateMain(process.argv.slice(2), defaultCliDeps()));
+if (import.meta.main) {
+  const argv = process.argv.slice(2);
+  await runEntry(() => rotateMain(argv, defaultCliDeps()), secretValues(argv));
+}

@@ -14,6 +14,7 @@ const FAKE_GH = [
   "#!/bin/bash",
   "set -eu",
   'printf "%s\\n" "$*" >> "$FAKE_GH/calls"',
+  'if [ -n "${FAKE_GH_PUT_ERROR:-}" ] && [ "$1 $2 $3" = "api -X PUT" ]; then printf "%s\\n" "$FAKE_GH_PUT_ERROR" >&2; exit 1; fi',
   'path=""; prev=""',
   'for arg in "$@"; do',
   '  case "$arg" in repos/*) path="$arg" ;; esac',
@@ -131,6 +132,21 @@ describe("archive.yml: commit", () => {
     expect(outcome.calls).toEqual([]);
   });
 
+  // CI-03: the job token commits to main, and its commit runs no workflow, so it never carries a
+  // check. A rule of main that requires a check or a pull request refuses it.
+  test("a commit refused by main fails with an error that names the day and the rules of main", () => {
+    const b = box();
+    writeFileSync(join(b.temp, "archive", "result.json"), report());
+    const outcome = commit(b, { FAKE_GH_PUT_ERROR: "gh: Repository rule violations found (HTTP 409)" });
+    expect(outcome.code).toBe(1);
+    expect(outcome.calls).toHaveLength(1);
+    expect(outcome.log).toContain("(HTTP 409)");
+    const errors = outcome.log.split("\n").filter((line) => line.startsWith("::error::"));
+    expect(errors).toHaveLength(1);
+    expect(errors[0]).toContain(`devnet day ${DAY}`);
+    expect(errors[0]).toContain("CI-03");
+  });
+
   test("runs after settle says archive, with no checkout and no repository code", () => {
     const job = archive().jobs?.commit;
     expect(job?.needs).toBe("settle");
@@ -146,6 +162,11 @@ describe("archive.yml: keepalive", () => {
   const keepalive = (states: readonly string[]): Outcome => run(box(states), script("keepalive", "enable"), { GH_TOKEN: "test-token" });
   const enabled = (o: Outcome): string[] => o.calls.filter((c) => c.endsWith("/enable")).map((c) => c.split("/").at(-2) ?? "");
   const asked = (o: Outcome): string[] => o.calls.filter((c) => c.endsWith("--jq .state")).map((c) => c.split(" ")[1]?.split("/").at(-1) ?? "");
+
+  test("waits for no job: a commit refused by main (CI-03) leaves the crons kept alive", () => {
+    const job = archive().jobs?.keepalive;
+    expect([job?.needs, job?.if]).toEqual([undefined, undefined]);
+  });
 
   test("asks the state of every scheduled workflow of the repository", () => {
     const outcome = keepalive(scheduledFiles().map((file) => `${file} active`));

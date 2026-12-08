@@ -5,6 +5,10 @@
 # `settle` runs the verifier with read rights only. `commit` holds contents: write, with no
 # checkout and no repository code. `keepalive` holds actions: write and never touches a workflow
 # disabled by hand.
+# `commit` writes to main with the job token. Such a commit runs no workflow, so it never carries a
+# check: a ruleset or a branch protection that requires a check or a pull request on main refuses
+# it (finding CI-03). Keep main free of such a rule while this job commits there. `keepalive` needs
+# no other job and still runs when main refuses the commit.
 name: archive
 
 on:
@@ -41,7 +45,7 @@ jobs:
       day: ${{ steps.pick.outputs.day }}
       status: ${{ steps.decide.outputs.status }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup-bun
@@ -58,7 +62,7 @@ jobs:
             devnet|mainnet) ;;
             *) echo "::error::unknown network"; exit 1 ;;
           esac
-          day="$(bun scripts/chain/day.ts payable --day "$INPUT_DAY")"
+          day="$(bun --no-install scripts/chain/day.ts payable --day "$INPUT_DAY")"
           { echo "network=$network"; echo "day=$day"; } >> "$GITHUB_OUTPUT"
       - name: Settle the day from Arweave
         env:
@@ -68,7 +72,7 @@ jobs:
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/archive"
           code=0
-          bun packages/verifier/src/cli.ts --arweave "$NETWORK" --day "$DAY" > "$RUNNER_TEMP/archive/result.json" || code=$?
+          bun --no-install packages/verifier/src/cli.ts --arweave "$NETWORK" --day "$DAY" > "$RUNNER_TEMP/archive/result.json" || code=$?
           if [ "$code" -ge 2 ]; then
             echo "::error::the verifier stopped with exit $code"
             exit "$code"
@@ -90,7 +94,7 @@ jobs:
           fi
           echo "status=$status" >> "$GITHUB_OUTPUT"
       - if: steps.decide.outputs.status == 'archive'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: archive-input
           path: ${{ runner.temp }}/archive/result.json
@@ -105,7 +109,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      - uses: actions/download-artifact@v8.0.2
         with:
           name: archive-input
           path: ${{ runner.temp }}/archive
@@ -132,7 +136,11 @@ jobs:
           body="$RUNNER_TEMP/archive/body.json"
           jq -n --arg message "chore: archive $NETWORK day $DAY" --rawfile content "$report" \
             '{message: $message, content: ($content | @base64)}' > "$body"
-          gh api -X PUT "repos/$GITHUB_REPOSITORY/contents/results/$NETWORK/$DAY.json" --input "$body" --jq .commit.sha
+          if ! sha="$(gh api -X PUT "repos/$GITHUB_REPOSITORY/contents/results/$NETWORK/$DAY.json" --input "$body" --jq .commit.sha)"; then
+            echo "::error::main refused the archive of $NETWORK day $DAY. A rule of main that requires a check or a pull request refuses the commit of the job token (finding CI-03)"
+            exit 1
+          fi
+          echo "archived in commit $sha"
 
   keepalive:
     runs-on: ubuntu-24.04

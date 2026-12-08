@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, test } from "bun:test";
 import { base64UrlEncode, serializeLink, serializeReplay, type Replay } from "@baton/engine";
 import { readDay, type DaySource } from "@baton/storage";
-import { arweaveReport } from "../src/cli-arweave";
+import { arweaveReport, replayCheck } from "../src/cli-arweave";
 import { settleDay, type DaySettlement } from "../src/settle";
 import { DAY, honestReplay, offCurvePlayer, opts, registry, testPlayer } from "./fixtures";
 import { linkOf, newGuest } from "./link-fixtures";
@@ -133,6 +133,7 @@ describe("a synthetic day of 1,000 runs read from two gateways, 100 of them forg
     const again = await readDay(options(fakeNetwork(gateway(GW_A, day.hosted, { pageSize: 30 }), gateway(GW_B, day.hosted)).fetch));
     const settledAgain = await settleDay(again.replays, again.links, registry, EVERYTHING);
     const withoutPages = (report: ReturnType<typeof arweaveReport>) => JSON.stringify({ ...report, source: { ...report.source, gateways: [] } });
-    expect(withoutPages(arweaveReport(again, settledAgain))).toBe(withoutPages(arweaveReport(source, settled)));
+    const check = replayCheck(registry, opts.appSalt);
+    expect(withoutPages(arweaveReport(again, settledAgain, check))).toBe(withoutPages(arweaveReport(source, settled, check)));
   });
 });

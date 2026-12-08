@@ -1,6 +1,6 @@
 import { addressEquals, addressToBase58, associatedTokenAddress, readPot, type ClusterConfig, type RpcClient } from "@baton/chain";
 import type { ClusterName } from "./cluster";
-import { findPayment, type HistoryReader } from "./history";
+import { findPayment, MAX_HISTORY_SIGNATURES, type HistoryReader } from "./history";
 import { parsePayMemo } from "./memo";
 import { parseWinner, type VerifierReport } from "./report";
 import { closingTime } from "./window";
@@ -9,7 +9,6 @@ import { closingTime } from "./window";
 export const WATCH_DELAY_SECONDS = 3n * 3600n;
 // 0.05 SOL: a month of fees and winner ATAs at the rent of 2026-12 (launch.md §2).
 export const DEFAULT_MIN_LAMPORTS = 50_000_000n;
-const HISTORY_LIMIT = 10;
 
 export type AlertCode =
   | "not-initialized"
@@ -50,8 +49,11 @@ type DayCheck = { readonly alerts: readonly Alert[]; readonly payment: string | 
 
 async function checkPayment(deps: WatchDeps, request: WatchRequest, report: VerifierReport): Promise<DayCheck> {
   const { config, day } = request;
-  const payment = await findPayment(deps.history, config, addressToBase58(config.state), day, HISTORY_LIMIT);
-  if (payment === null) return { alerts: [alert("payment-not-found", `day ${day} is paid but no pay of it is in the last ${HISTORY_LIMIT} transactions of State`)], payment: null };
+  const payment = await findPayment(deps.history, config, addressToBase58(config.state), day);
+  if (payment === null) {
+    const message = `day ${day} is paid but no pay of it is in the history of State since its window opened (${MAX_HISTORY_SIGNATURES} transactions at most)`;
+    return { alerts: [alert("payment-not-found", message)], payment: null };
+  }
   const found = (alerts: readonly Alert[]): DayCheck => ({ alerts, payment: payment.signature });
   if (report.payable === null) return found([alert("paid-without-winner", `day ${day} was paid by ${payment.signature} while the verifier names no payable run`)]);
   const winner = parseWinner(report.payable.wallet);
@@ -71,6 +73,9 @@ async function checkDay(deps: WatchDeps, request: WatchRequest, lastPaidDay: big
   const { report, day } = request;
   if (report === null) return { alerts: [], payment: null };
   if (BigInt(report.day) !== day) return { alerts: [alert("report-mismatch", `the verifier report is for day ${report.day}, not ${day}`)], payment: null };
+  if (request.cluster !== "local" && report.network !== null && report.network !== request.cluster) {
+    return { alerts: [alert("report-mismatch", `the verifier report is for ${report.network}, not ${request.cluster}`)], payment: null };
+  }
   if (lastPaidDay === day) return checkPayment(deps, request, report);
   if (lastPaidDay > day || deps.now() < closingTime(day) + WATCH_DELAY_SECONDS) return { alerts: [], payment: null };
   return {

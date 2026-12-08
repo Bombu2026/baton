@@ -3,7 +3,7 @@ import { addressToBase58, clusterConfig, KeypairError } from "@baton/chain";
 import { base58Encode, base64UrlEncode, sha256 } from "@baton/engine";
 import { parseArgs, parseU64 } from "../lib/args";
 import { resolveCluster } from "../lib/cluster";
-import { loadSigner } from "../lib/key";
+import { KeyFileError, loadSigner } from "../lib/key";
 import { MAX_MEMO_BYTES, parsePayMemo, payMemo } from "../lib/memo";
 import { parseVerifierReport, parseWinner } from "../lib/report";
 import { closedDayAt, payableDayAt, payoutWindow, windowPosition } from "../lib/window";
@@ -127,6 +127,13 @@ describe("parseVerifierReport", () => {
     expect(parsed.value.listId).toBe(base64UrlEncode(sha256(bytes)));
   });
 
+  test("tells an Arweave report from a --links one, which has no network", () => {
+    const arweave = parseVerifierReport(reportBytes({ wallet }));
+    const files = parseVerifierReport(reportBytes({ wallet, files: true }));
+    expect(arweave.ok && [arweave.value.origin, arweave.value.network]).toEqual(["arweave", "devnet"]);
+    expect(files.ok && [files.value.origin, files.value.network]).toEqual(["files", null]);
+  });
+
   test("an incomplete source makes the report incomplete", () => {
     const parsed = parseVerifierReport(reportBytes({ wallet, sourceComplete: false }));
     expect(parsed.ok && parsed.value.complete).toBe(false);
@@ -184,5 +191,15 @@ describe("loadSigner", () => {
     expect(mismatch).toBeInstanceOf(KeypairError);
     expect((mismatch as KeypairError).message).toBe("keypair rejected: public-key-mismatch");
     await expect(loadSigner("k", async () => "not base58 0OIl")).rejects.toBeInstanceOf(KeypairError);
+  });
+
+  test("an unreadable key file gives a code, never its path nor the system message", async () => {
+    const path = "/nowhere/secret-path.json";
+    const failure = await loadSigner(path, async () => {
+      throw new Error(`ENOENT: no such file or directory, open '${path}'`);
+    }).catch((e: unknown) => e);
+    expect(failure).toBeInstanceOf(KeyFileError);
+    expect(String((failure as Error).message)).not.toContain("secret-path");
+    expect((failure as KeyFileError).code).toBe("unreadable");
   });
 });

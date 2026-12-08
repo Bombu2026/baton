@@ -2,7 +2,8 @@
 //   1. setup, then a (window passed), b (no run), c (paid, late donation included), d (paid again);
 //   2. and 3. reset and setup, then e then e2 (two concurrent pays, same bytes then distinct);
 //   4. reset and setup, then f (rotation), g (watch), h (deploy then freeze a throwaway program);
-//   5. reset and setup, then i (the winner's ATA pre-funded in SOL before the pay).
+//   5. reset and setup, then j (a mint and a program as the winner, refused), then i (the
+//      winner's ATA pre-funded in SOL before the pay).
 // Evidence goes to $BATON_LOCAL_DIR/evidence; one line per scenario on stdout. The validator is
 // always stopped at the end and the throwaway keys of the work dir are deleted.
 //   BATON_LOCAL_DIR=DIR bun scripts/local/rehearse.ts
@@ -11,11 +12,23 @@ import { join } from "node:path";
 import { toJson } from "../chain/lib/cli";
 import { readTransactions, type Tx } from "./lib/day";
 import { context, exec, memoryWallet, parsed, text, type Ctx } from "./lib/proc";
-import { alreadyPaid, concurrentPays, deployAndFreeze, lateDonationPaid, noWinner, prefundedAta, rotation, tooLate, watchFinal, type Outcome } from "./lib/scenarios";
+import {
+  alreadyPaid,
+  concurrentPays,
+  deployAndFreeze,
+  lateDonationPaid,
+  noWinner,
+  notAWallet,
+  prefundedAta,
+  rotation,
+  tooLate,
+  watchFinal,
+  type Outcome,
+} from "./lib/scenarios";
 
 type PhaseEvidence = { readonly phase: number; readonly winner: string; readonly setup: string; readonly transactions: readonly unknown[]; readonly logErrors: readonly string[] };
 
-const SCENARIOS = 10;
+const SCENARIOS = 11;
 const say = (line: string): void => void process.stdout.write(`${line}\n`);
 const validator = (ctx: Ctx, step: "start" | "stop") => exec(ctx, ["bash", join(ctx.root, "scripts/local/validator.sh"), step]);
 
@@ -75,7 +88,7 @@ async function rehearse(ctx: Ctx, outcomes: Outcome[], phases: PhaseEvidence[]):
 
   const w5 = await memoryWallet();
   const setup5 = await startPhase(ctx, 5, w5);
-  const prefunded = [await prefundedAta(ctx, w5)];
+  const prefunded = [await notAWallet(ctx), await prefundedAta(ctx, w5)];
   outcomes.push(...prefunded);
   phases.push(await closePhase(ctx, 5, w5, setup5, prefunded));
 }
