@@ -92,3 +92,9 @@ export function hostedGameForDay(day: number): GameModule<unknown> {
 export function definitionForDay(day: number): GameDefinition<unknown> {
   return days.gameForDay(day).definition;
 }
+
+/** The registry a UTC day is ranked and verified with: the current games, the day's game in the engine the calendar pins. */
+export function registryForDay(day: number): GameRegistry {
+  const pinned = definitionForDay(day);
+  return registry.get(pinned.id) === pinned ? registry : new Map([...registry, [pinned.id, pinned]]);
+}

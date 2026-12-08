@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { simulate, sha256, utf8, type InputEvent } from "@baton/engine";
 import { gamesFromModule, registryFromModule } from "@baton/verifier";
 import * as gamesModule from "./index";
-import { calendar, endSummary, gameForDay, games, getGame, getHostedGame, hostedGameForDay, registry } from "./index";
+import { calendar, definitionForDay, endSummary, gameForDay, games, getGame, getHostedGame, hostedGameForDay, registry, registryForDay } from "./index";
 import passTheBaton from "./pass-the-baton";
 import { perfectBot } from "./pass-the-baton/bot";
 
@@ -102,5 +102,18 @@ describe("games index", () => {
     const days = [calendar[0]?.day ?? 0, last, last + 1, last + 36_525];
     const differing = days.filter((day) => loaded.value.forDay(day).registry.get(gameForDay(day).definition.id) !== hostedGameForDay(day).definition);
     expect(differing).toEqual([]);
+  });
+
+  test("gives the site, for each day, the registry the verifier ranks that day with", () => {
+    const loaded = gamesFromModule(gamesModule);
+    if (!loaded.ok) throw new Error(loaded.error);
+    const last = calendar.at(-1)?.day ?? 0;
+    for (const day of [calendar[0]?.day ?? 0, last, last + 1, last + 36_525]) {
+      const site = registryForDay(day);
+      expect([...site.keys()]).toEqual([...registry.keys()]);
+      expect(site.get(gameForDay(day).definition.id)).toBe(definitionForDay(day));
+      expect([...site].filter(([id, def]) => def !== loaded.value.forDay(day).registry.get(id))).toEqual([]);
+    }
+    expect(() => registryForDay((calendar[0]?.day ?? 0) - 1)).toThrow(RangeError);
   });
 });

@@ -14,6 +14,8 @@ export interface LeaderboardDeps {
   /** Wallet links, shared by both boards. */
   readonly links: Pick<LocalLinkStore, 'list'>;
   readonly registry: GameRegistry;
+  /** The registry a day is ranked with: the engine the calendar pins for its game. Absent: `registry`. */
+  readonly registryForDay?: (day: number) => GameRegistry;
   readonly appSalt: Uint8Array;
   readonly gameForDay: (day: number) => GameId;
   /** The key this browser plays under, to mark its lines. */
@@ -85,6 +87,8 @@ function boardOf(result: DaySettlement, input: BoardInput, me: string | null, po
   return input.source === null ? board : { ...board, source: input.source };
 }
 
+const registryOn = (deps: LeaderboardDeps, day: number): GameRegistry => deps.registryForDay?.(day) ?? deps.registry;
+
 const linkCheck = (deps: LeaderboardDeps) => (deps.subtle === undefined ? {} : { subtle: deps.subtle });
 
 const NO_LOCAL_IDS: ReadonlyMap<string, string> = new Map();
@@ -113,7 +117,7 @@ async function daily(deps: LeaderboardDeps, day: Day, requested: GameId | undefi
   if (requested !== undefined && requested !== scheduled) return { game: requested, entries: [], unchecked: 0 };
   const [input, me] = await Promise.all([dailyInput(deps, n), deps.me()]);
   const options = { day: n, appSalt: deps.appSalt, gameForDay: deps.gameForDay, limit: REPLAYED_TOP, ...linkCheck(deps) };
-  return boardOf(await settleDay(input.replays, input.links, deps.registry, options), input, me, true);
+  return boardOf(await settleDay(input.replays, input.links, registryOn(deps, n), options), input, me, true);
 }
 
 async function practice(deps: LeaderboardDeps, day: Day, game: GameId): Promise<DayBoard> {
@@ -121,7 +125,7 @@ async function practice(deps: LeaderboardDeps, day: Day, game: GameId): Promise<
   const [replays, links, me] = await Promise.all([deps.practiceStore.list(n), deps.links.list(n), deps.me()]);
   const options = { day: n, game, appSalt: deps.appSalt, limit: REPLAYED_TOP, ...linkCheck(deps) };
   const input = { replays, links, source: null, localIds: NO_LOCAL_IDS, unpublished: [] };
-  return boardOf(await settlePractice(replays, links, deps.registry, options), input, me, false);
+  return boardOf(await settlePractice(replays, links, registryOn(deps, n), options), input, me, false);
 }
 
 export function createLeaderboard(deps: LeaderboardDeps): Leaderboard {

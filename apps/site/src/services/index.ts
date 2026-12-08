@@ -1,4 +1,4 @@
-import { endSummary, gameForDay, games, getGame, getHostedGame, registry } from '@baton/games';
+import { endSummary, gameForDay, games, getGame, getHostedGame, hostedGameForDay, registry, registryForDay } from '@baton/games';
 import { NETWORK } from '../config';
 import { siteAppSalt } from './app-salt';
 import { createCatalog } from './catalog';
@@ -65,9 +65,23 @@ export function createServices(options: ServicesOptions = {}): Services {
   return {
     catalog: createCatalog({ games, gameForDay }),
     // The site draws the start invitation and the result around the frame: it runs the hosted games.
-    session: createSession({ registry, store, practiceStore, appSalt, gameForDay: calendar, getGame: getHostedGame, now, identity, summarize: endSummary, localOnly: remote === null }),
-    leaderboard: createLeaderboard({ store, practiceStore, links, registry, appSalt, gameForDay: calendar, me: identity.peek, ...linkCheck, ...readDay }),
-    verifier: createVerifier({ registry, appSalt, store, gameTitle, gameForDay: calendar }),
+    // A day plays, ranks and verifies on the engine the calendar pins, as the verifier ranks it.
+    session: createSession({
+      registry,
+      registryForDay,
+      store,
+      practiceStore,
+      appSalt,
+      gameForDay: calendar,
+      getGame: getHostedGame,
+      pinnedGame: hostedGameForDay,
+      now,
+      identity,
+      summarize: endSummary,
+      localOnly: remote === null,
+    }),
+    leaderboard: createLeaderboard({ store, practiceStore, links, registry, registryForDay, appSalt, gameForDay: calendar, me: identity.peek, ...linkCheck, ...readDay }),
+    verifier: createVerifier({ registry, registryForDay, appSalt, store, gameTitle, gameForDay: calendar }),
     pot: createPot(),
     publisher: remote?.publisher ?? OFF_PUBLISHER,
   };

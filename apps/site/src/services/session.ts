@@ -1,4 +1,4 @@
-import { dayFromUnixSeconds, daySeed, parsePubkey, playerSeed, runGame, type FrameClock, type GameModule, type RunResult } from '@baton/engine';
+import { dayFromUnixSeconds, daySeed, parsePubkey, playerSeed, runGame, type FrameClock, type GameModule, type GameRegistry, type RunResult } from '@baton/engine';
 import { dayFromNumber } from '../lib/time';
 import { mountGameCanvas } from '../play/stage';
 import { acceptsDailyRun, DAILY_CUTOFF_UTC } from './cutoff';
@@ -13,7 +13,12 @@ export interface SessionDeps extends FilingDeps {
   /** Where test shifts go. `store` keeps the daily runs only. */
   readonly practiceStore: Pick<LocalReplayStore, 'file'>;
   readonly gameForDay: (day: number) => GameId;
+  /** The current version of a game: what a test shift of a game other than the day's plays. */
   readonly getGame: (id: GameId) => GameModule<unknown> | undefined;
+  /** The engine the calendar pins on a day. Absent: `getGame`. */
+  readonly pinnedGame?: (day: number) => GameModule<unknown>;
+  /** The registry a day's runs are checked with. Absent: `registry`. */
+  readonly registryForDay?: (day: number) => GameRegistry;
   readonly now: () => number;
   /** The guest key of this browser, its remembered wallet and its links. */
   readonly identity: Identity;
@@ -65,13 +70,20 @@ function keep(deps: SessionDeps, module: GameModule<unknown>, day: number, me: P
   return fileRun(module, day, me.key, run, deps, acceptsDailyRun(day, deps.now()));
 }
 
-async function play(deps: SessionDeps, container: HTMLElement, gameId: GameId, options: PlayOptions): Promise<PlayResult> {
-  const module = deps.getGame(gameId);
+// The day's game plays on the engine the calendar pins, test shift or not, so the verifier ranks it with
+// the very rules it ran. Any other game plays on its current version.
+function moduleOf(deps: SessionDeps, gameId: GameId, day: number): GameModule<unknown> | undefined {
+  return deps.pinnedGame !== undefined && deps.gameForDay(day) === gameId ? deps.pinnedGame(day) : deps.getGame(gameId);
+}
+
+async function play(base: SessionDeps, container: HTMLElement, gameId: GameId, options: PlayOptions): Promise<PlayResult> {
+  // The day is fixed when the shift starts, so a run that crosses midnight keeps its seed.
+  const startMs = base.now();
+  const day = dayFromUnixSeconds(startMs / MS_PER_SECOND);
+  const deps = { ...base, registry: base.registryForDay?.(day) ?? base.registry };
+  const module = moduleOf(deps, gameId, day);
   if (module === undefined) throw new Error(`Unknown game "${gameId}". It is not registered on this site.`);
   const mode = options.mode ?? 'daily';
-  // The day is fixed when the shift starts, so a run that crosses midnight keeps its seed.
-  const startMs = deps.now();
-  const day = dayFromUnixSeconds(startMs / MS_PER_SECOND);
   if (mode === 'daily') checkDailyShift(deps, module, day, startMs);
   const me = await deps.identity.player();
   const key = parsePubkey(me.key);
