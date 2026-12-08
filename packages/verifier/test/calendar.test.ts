@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { APP_SALT_DEV, engineId, serializeReplay, type GameDefinition } from "@baton/engine";
@@ -153,6 +153,37 @@ describe("a retired engine the calendar still pins stays replayable", () => {
     const loaded = load([toy2, tap], [toy2, toy, tap]);
     expect(loaded.forDay(DAY + 1).gameForDay(DAY + 1)).toBe(tap.id);
     expect(loaded.forDay(DAY + 1).registry.get(toy.id)).toBe(toy2);
+  });
+
+  // What verify.yml, pay.yml, watch.yml and archive.yml run: the command line, given the module's games.
+  test("the command line ranks such a day with the engine the calendar pins, in directory and file mode", async () => {
+    const dir = join(root, "retired");
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, "honest.json"), serializeReplay(honest));
+    writeFileSync(join(dir, "current.json"), serializeReplay(current));
+    writeFileSync(join(dir, HEIGHTS_FILE), JSON.stringify({ "honest.json": 2, "current.json": 1 }));
+    const games = load([toy2, tap], [toy2, toy, tap]);
+    const run = async (args: readonly string[]) => {
+      const parsed = parseCliArgs(args);
+      if (!parsed.ok) throw new Error(parsed.error);
+      return runCli(parsed.value, games);
+    };
+
+    const ranked = await run([dir, "--day", String(DAY)]);
+    const file = await run([join(dir, "honest.json")]);
+
+    expect(ranked.stderr).toBe("");
+    expect(ranked.code).toBe(0);
+    expect(JSON.parse(ranked.stdout)).toMatchObject({ game: toy.id, winner: { player: honest.player }, rejected: [{ reason: "engine-mismatch" }] });
+    expect(file.code).toBe(0);
+    expect(JSON.parse(file.stdout)).toMatchObject({ ok: true, calendar: "scheduled" });
+  });
+
+  test("the command line still refuses a day whose engine is no longer kept", async () => {
+    const parsed = parseCliArgs([join(root, "retired", "honest.json")]);
+    if (!parsed.ok) throw new Error(parsed.error);
+    const out = await runCli(parsed.value, load([toy2, tap]));
+    expect(out).toEqual({ code: 2, stdout: "", stderr: `calendar: day ${DAY} pins ${engineId(toy)}, which the games module no longer keeps\n` });
   });
 
   test("a day whose engine is no longer kept is refused, not ranked on another version", () => {

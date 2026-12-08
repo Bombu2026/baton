@@ -4,6 +4,7 @@ import {
   createReplay,
   createRegistry,
   daySeed,
+  engineId,
   isOnCurve,
   parsePubkey,
   playerSeed,
@@ -22,6 +23,8 @@ export const DAY = 20_794;
 export const registry = createRegistry([toyGame]);
 export const toyCalendar = (): string => toyGame.id;
 export const opts = { day: DAY, appSalt: APP_SALT_DEV, gameForDay: toyCalendar };
+/** What `main` imports: the toy game and the frozen calendar that pins it on `DAY`. */
+export const toyGamesModule = Object.freeze({ registry, calendar: Object.freeze([{ day: DAY, game: toyGame.id, engine: engineId(toyGame) }]) });
 
 interface TapState {
   readonly tick: number;

@@ -11,7 +11,7 @@ import {
   type InputEvent,
   type Replay,
 } from "@baton/engine";
-import { gameForDay, registry } from "@baton/games";
+import { calendar as frozenCalendar, gameForDay, registry } from "@baton/games";
 import { perfectBot } from "@baton/games/pass-the-baton";
 import { referenceBot } from "../../games/src/stack-ranking/bot";
 import { perfectBot as perfectBox, noisyBot as sloppyThrower } from "../../games/src/suggestion-box/bot";
@@ -20,7 +20,8 @@ import type { StoredReplay } from "../src/store";
 import { testPlayer } from "./fixtures";
 
 const calendar = (day: number): string => gameForDay(day).definition.id;
-const firstDayOf = (game: string, from = 20_430): number => {
+// The first day of the frozen calendar: any earlier day has no game.
+const firstDayOf = (game: string, from = frozenCalendar[0]!.day): number => {
   let day = from;
   while (calendar(day) !== game) day++;
   return day;

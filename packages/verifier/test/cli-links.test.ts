@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { serializeLink, serializeReplay, sha256, toHex, utf8, type Replay } from "@baton/engine";
 import { HEIGHTS_FILE, parseCliArgs, runCli, USAGE } from "../src/cli-core";
 import { main } from "../src/cli";
-import { DAY, honestReplay, registry, testPlayer, toyCalendar } from "./fixtures";
+import { DAY, honestReplay, registry, testPlayer, toyCalendar, toyGamesModule } from "./fixtures";
 import { linkOf, newGuest, type TestGuest } from "./link-fixtures";
 
 const root = mkdtempSync(join(tmpdir(), "baton-cli-links-"));
@@ -119,7 +119,7 @@ describe("runCli with a runs directory and a links directory", () => {
     const runs = dir("main-runs", { "a.json": serializeReplay(best.replay) }, { "a.json": 1 });
     const links = dir("main-links", { "l.json": serializeLink(await linkOf(best.guest, WALLET)) }, { "l.json": 1 });
 
-    const out = await main([runs, "--links", links], () => Promise.resolve({ registry, gameForDay: toyCalendar }));
+    const out = await main([runs, "--links", links], () => Promise.resolve(toyGamesModule));
 
     expect(out.code).toBe(0);
     expect(JSON.parse(out.stdout).payable.wallet).toBe(WALLET);

@@ -162,6 +162,10 @@ const fileReport = (valid: boolean, fields: Record<string, unknown>): CliOutput 
   stderr: "",
 });
 
+// The games a day is ranked with: the engines its calendar entry pins, a retired one included.
+// A module loaded without a frozen calendar has no `forDay`: its games stand for every day.
+const gamesOn = (games: LoadedGames, day: number): LoadedGames => games.forDay?.(day) ?? games;
+
 function verifyFile(args: CliArgs, games: LoadedGames, size: number): CliOutput {
   if (size > MAX_FILE_BYTES) return fileReport(false, { id: null, reason: "file-too-large", detail: "" });
   const { id, text } = readDeposit(args.path);
@@ -169,9 +173,10 @@ function verifyFile(args: CliArgs, games: LoadedGames, size: number): CliOutput 
   if (!parsed.ok) return fileReport(false, { id, reason: `parse-${parsed.error.code}`, detail: parsed.error.field });
   const replay = parsed.value;
   if (args.day !== null && replay.day !== args.day) return fileReport(false, { id, reason: "wrong-day", detail: String(replay.day) });
-  const verdict = verifyReplay(replay, games.registry, { appSalt: args.salt });
+  const dayGames = gamesOn(games, replay.day);
+  const verdict = verifyReplay(replay, dayGames.registry, { appSalt: args.salt });
   if (!verdict.ok) return fileReport(false, { id, reason: verdict.reason, detail: verdict.detail });
-  const calendar = games.gameForDay(replay.day) === replay.game ? "scheduled" : "off-calendar";
+  const calendar = dayGames.gameForDay(replay.day) === replay.game ? "scheduled" : "off-calendar";
   return fileReport(true, { id, game: replay.game, day: replay.day, calendar, player: replay.player, score: verdict.score, stateHash: verdict.stateHash });
 }
 
@@ -266,7 +271,8 @@ function rankDirectory(args: CliArgs, games: LoadedGames): CliOutput {
   const loaded = loadDay(args);
   if (!loaded.ok) return loaded.error;
   const { day, deposits } = loaded.value;
-  const result = rankDay(deposits.entries, games.registry, rankOptions(args, games, day));
+  const dayGames = gamesOn(games, day);
+  const result = rankDay(deposits.entries, dayGames.registry, rankOptions(args, dayGames, day));
   const { game, winner, payable, complete, ranking, rejected, unchecked, skipped, replays, digest } = result;
   const report = { day, game, winner, payable, complete, ranking, rejected, unchecked, skipped, replays, ignored: deposits.ignored, files: deposits.files, digest };
   return { code: winner === null ? EXIT_INVALID : EXIT_VALID, stdout: json(report), stderr: "" };
@@ -287,8 +293,9 @@ async function settleDirectory(args: CliArgs, links: string, games: LoadedGames)
   const linkDeposits = readLinks(links);
   if (!linkDeposits.ok) return linkDeposits.error;
   const { day, deposits } = loaded.value;
+  const dayGames = gamesOn(games, day);
   const stored = linkDeposits.value.entries.map((e): StoredLink => ({ id: e.id, height: e.height, link: e.replay }));
-  const result = await settleDay(deposits.entries, stored, games.registry, rankOptions(args, games, day));
+  const result = await settleDay(deposits.entries, stored, dayGames.registry, rankOptions(args, dayGames, day));
   const { game, winner, payable, complete, ranking, rejected, unchecked, skipped, replays, digest } = result;
   const linkReport = { ...result.links, files: linkDeposits.value.files, unread: linkDeposits.value.ignored };
   const report = { day, game, winner, payable, complete, ranking, rejected, unchecked, skipped, replays, ignored: deposits.ignored, files: deposits.files, links: linkReport, digest };
@@ -304,9 +311,10 @@ export function executeCli(args: CliArgs, games: LoadedGames): CliOutput {
 // Reads only: GraphQL and /raw on the gateways. Pays nothing and deposits nothing.
 async function settleArweave(args: CliArgs, arweave: ArweaveArgs, games: LoadedGames, fetch: Fetch): Promise<CliOutput> {
   if (args.day === null) return usage("--arweave needs --day: the day to read");
-  const rank = rankOptions(args, games, args.day);
-  const { source, settled } = await settleFromArweave(arweave, rank, games, fetch);
-  const report = arweaveReport(source, settled, replayCheck(games.registry, rank.appSalt));
+  const dayGames = gamesOn(games, args.day);
+  const rank = rankOptions(args, dayGames, args.day);
+  const { source, settled } = await settleFromArweave(arweave, rank, dayGames, fetch);
+  const report = arweaveReport(source, settled, replayCheck(dayGames.registry, rank.appSalt));
   return { code: arweaveExitCode(report), stdout: json(report), stderr: saturationNotes(source) };
 }
 

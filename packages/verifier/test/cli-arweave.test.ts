@@ -1,10 +1,12 @@
 import { beforeAll, describe, expect, test } from "bun:test";
 import { clusterConfig } from "@baton/chain";
-import { concatBytes, sha256, toHex, utf8, type Replay } from "@baton/engine";
+import { concatBytes, engineId, sha256, toHex, utf8, type GameDefinition, type Replay } from "@baton/engine";
 import { buildDeposit, dayFilter, DEFAULT_GATEWAYS, SATURATION_ITEMS, type Network, type SignedItem } from "@baton/storage";
 import { parseCliArgs, runCli, USAGE } from "../src/cli-core";
 import { main } from "../src/cli";
-import { DAY, honestReplay, registry, testPlayer, toyCalendar } from "./fixtures";
+import { gamesFromModule } from "../src/registry-loader";
+import { toyGame } from "../../engine/src/testing/toy-game";
+import { DAY, honestReplay, registry, testPlayer, toyCalendar, toyGamesModule } from "./fixtures";
 import { linkOf, newGuest, type TestGuest } from "./link-fixtures";
 import { CUTOFF, inDay } from "../../storage/test/day-fixtures";
 import { fakeNetwork, gateway, hostedOf, type Hosted } from "../../storage/test/fake-gateway";
@@ -148,6 +150,18 @@ describe("runCli --arweave", () => {
     expect(out.report.source.complete).toBe(false);
   });
 
+  test("a format drift on both gateways leaves the day incomplete and names the run read by none (STORAGE-VERIFIER-03)", async () => {
+    // Padded standard base64: still a string for GraphQL, no longer base64url for the parser.
+    const drift = (node: Readonly<Record<string, unknown>>) =>
+      node.id === paidId ? { ...node, signature: `${String(node.signature).replace(/-/g, "+").replace(/_/g, "/")}==` } : node;
+    const out = await cli(ARGS, fakeNetwork(gateway(TURBO_GW, hosted, { drift }), gateway(ARWEAVE_GW, hosted, { drift })).fetch);
+
+    expect(out.code).toBe(1);
+    expect(out.report.payable).toBeNull();
+    expect(out.report.source.complete).toBe(false);
+    expect(out.report.source.rejected).toEqual([{ id: paidId, kind: "replay", reason: "unreadable", detail: `${ARWEAVE_GW} ${TURBO_GW}` }]);
+  });
+
   test("a devnet run and its link, reposted by anyone under the mainnet tag, are not payable on mainnet", async () => {
     const devnet = saltOf("devnet");
     const guest = await newGuest();
@@ -188,8 +202,23 @@ describe("runCli --arweave", () => {
     expect(first.report.blocked).toBeNull();
   });
 
+  test("ranks a day the calendar pins to a retired engine with that engine, as the workflows run it", async () => {
+    const toy = toyGame as GameDefinition<unknown>;
+    const bumped: GameDefinition<unknown> = { ...toy, version: toy.version + 1 };
+    const pinned = gamesFromModule({ games: [bumped], engines: [toy], calendar: [{ day: DAY, game: toy.id, engine: engineId(toy) }] });
+    if (!pinned.ok) throw new Error(pinned.error);
+    const parsed = parseCliArgs(ARGS);
+    if (!parsed.ok) throw new Error(parsed.error);
+
+    const out = await runCli(parsed.value, pinned.value, { fetch: both().fetch });
+
+    expect(out.stderr).toBe("");
+    expect(out.code).toBe(0);
+    expect(JSON.parse(out.stdout).payable).toMatchObject({ id: paidId, wallet: WALLET });
+  });
+
   test("main reads with the fetch it is given", async () => {
-    const out = await main(ARGS, () => Promise.resolve(games), both().fetch);
+    const out = await main(ARGS, () => Promise.resolve(toyGamesModule), both().fetch);
     expect(out.code).toBe(0);
     expect(JSON.parse(out.stdout).payable.wallet).toBe(WALLET);
   });

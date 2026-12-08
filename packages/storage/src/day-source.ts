@@ -79,7 +79,10 @@ export interface DaySource {
    * Nothing is read then: no run, no link, and `complete` is false. Nobody is paid on that day.
    */
   readonly saturated: boolean;
-  /** False when the day is saturated, a gateway did not list the whole day or an item's data could not be read: do not pay on it. */
+  /**
+   * False when the day is saturated, a gateway did not list the whole day, an item's data could not be read,
+   * or a gateway listed a node no gateway could read: do not pay on it.
+   */
   readonly complete: boolean;
 }
 
@@ -227,10 +230,24 @@ function dropDuplicates(accepted: readonly Accepted[], kind: DepositKind): { rea
 // Only the blocks of the day are asked for, so junk posted after the cutoff, in advance or still pending cannot fill the pages.
 async function listDay(gateway: string, tags: readonly TagFilter[], ctx: Context): Promise<GatewayListing> {
   const heights = ctx.heights.get(gateway)!;
-  if (!heights.ok) return { gateway, items: [], pages: 0, error: heights.error, saturated: false, malformed: 0 };
-  if (heights.value === null) return { gateway, items: [], pages: 0, error: null, saturated: false, malformed: 0 };
+  const empty = { gateway, items: [], pages: 0, saturated: false, malformed: 0, malformedIds: [] };
+  if (!heights.ok) return { ...empty, error: heights.error };
+  if (heights.value === null) return { ...empty, error: null };
   return listItems(gateway, tags, heights.value, ctx.fetch, ctx.maxPages);
 }
+
+// An id some gateway listed in a node it could not read, and that no gateway listed in a node it could:
+// nothing about it can be checked, so it is named and the day stays incomplete (STORAGE-VERIFIER-03).
+function unreadableOf(kind: DepositKind, listings: readonly GatewayListing[], copies: ReadonlyMap<string, readonly Copy[]>): ItemRejection[] {
+  const by = new Map<string, string[]>();
+  for (const { gateway, malformedIds } of listings) {
+    for (const id of new Set(malformedIds)) if (!copies.has(id)) by.set(id, [...(by.get(id) ?? []), gateway]);
+  }
+  return [...by].map(([id, gateways]) => ({ id, kind, reason: "unreadable", detail: gateways.join(" ") }));
+}
+
+// A node whose id itself does not read could be any item, the payable one included: no other listing can stand for it.
+const hasUnidentified = (l: GatewayListing): boolean => l.malformed > l.malformedIds.length;
 
 async function listKind(kind: DepositKind, scope: Omit<DayScope, "kind">, ctx: Context): Promise<KindListings> {
   const filter = dayFilter(scope.network, kind, scope.day);
@@ -253,7 +270,7 @@ async function readKind({ kind, listings }: KindListings, scope: Omit<DayScope, 
   const { kept, duplicates } = dropDuplicates(accepted, kind);
   return {
     accepted: kept.sort((a, b) => compareText(a.id, b.id)),
-    rejected: [...rejected, ...duplicates],
+    rejected: [...unreadableOf(kind, listings, copies), ...rejected, ...duplicates],
     disagreements: ids.flatMap((id) => disagreementsOf(id, kind, copies.get(id)!, ctx.gateways, listedEverywhere)),
   };
 }
@@ -307,6 +324,9 @@ export async function readDay(opts: ReadDayOptions): Promise<DaySource> {
     disagreements: reads.flatMap((r) => r.disagreements).sort(byIdThenKind),
     gateways,
     saturated: false,
-    complete: gateways.every((g) => g.error === null) && !rejected.some((r) => r.reason === "unavailable"),
+    complete:
+      gateways.every((g) => g.error === null) &&
+      !listed.some(({ listings }) => listings.some(hasUnidentified)) &&
+      !rejected.some((r) => r.reason === "unavailable" || r.reason === "unreadable"),
   };
 }
