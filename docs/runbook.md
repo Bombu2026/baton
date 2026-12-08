@@ -342,6 +342,16 @@ Premier passage le 2026-12-08, de 14 h 05 à 14 h 15. `solana-verify` n'a pas se
 | 2.8 Relance | `already-paid` | `State` porte `last_paid_day` = 20794 |
 | `watch` | `ok`, aucune alerte | sortie en 0 |
 
+Premiers runs GitHub, lancés à la main sur le dépôt privé vers 14 h 25 :
+
+| Workflow | Conclusion | Sortie |
+|---|---|---|
+| `verify` jour 20794 | succès | `complete: true`, aucun gagnant payable sur Arweave |
+| `pay` sans jour | succès | `already-paid`, job `sign` sauté, le secret n'est pas lu |
+| `watch` sans jour | échec voulu | `paid-without-winner` : 20794 a été payé depuis le mode fichiers, Arweave ne publie aucun gagnant |
+
+Les crons `watch` de 15:23 et 21:23 UTC lèvent la même alerte le 8 décembre. Elle cesse à 02:00 UTC, quand la fenêtre passe au jour 20795.
+
 Le gagnant est le deployer : on n'a pas créé de clé de plus. Le rapport vient du mode fichiers (`make-day.ts` puis `--links`), pas d'Arweave. Il reste les étapes 2.5, 2.9 à 2.12, puis un jour payé depuis des dépôts Arweave.
 
 ## 3. Mainnet
