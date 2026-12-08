@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Baton juice kit</title>
+<style>
+  :root { color-scheme: dark; --forest: #0a1c15; --panel: #10271e; --mint: #8af0b4; --baton: #5aea98; --light: #edf4eb; --gold: #e8bc60; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--forest); color: var(--light); font: 14px/1.4 "DM Sans", system-ui, sans-serif; }
+  main { display: flex; gap: 24px; padding: 20px; align-items: flex-start; flex-wrap: wrap; }
+  #stage { width: 360px; height: 640px; border-radius: 14px; box-shadow: 0 0 0 2px var(--panel), 0 18px 40px rgba(0, 0, 0, 0.45); touch-action: none; cursor: pointer; }
+  aside { width: 400px; display: flex; flex-direction: column; gap: 14px; }
+  h1 { margin: 0; font: 800 22px Manrope, system-ui, sans-serif; color: var(--light); }
+  h2 { margin: 0 0 6px; font: 700 11px "DM Sans", system-ui, sans-serif; letter-spacing: 0.08em; text-transform: uppercase; color: var(--mint); }
+  #controls { display: flex; flex-direction: column; gap: 14px; }
+  .buttons { display: flex; flex-wrap: wrap; gap: 6px; }
+  button { font: 600 13px "DM Sans", system-ui, sans-serif; color: var(--forest); background: var(--baton); border: 0; border-radius: 999px; padding: 6px 12px; cursor: pointer; }
+  button:hover { background: var(--mint); }
+  button:active { transform: translateY(1px) scale(0.97); }
+  .settings { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; padding: 10px 12px; background: var(--panel); border-radius: 10px; }
+  .settings label { display: flex; gap: 6px; align-items: center; }
+  #status { font-size: 12px; color: var(--mint); min-height: 1.4em; }
+  #curves { width: 360px; height: 170px; background: var(--panel); border-radius: 10px; }
+  p.note { margin: 0; color: rgba(237, 244, 235, 0.7); font-size: 12px; }
+</style>
+</head>
+<body>
+<main>
+  <canvas id="stage" aria-label="Effects stage. Tap it for tap feedback."></canvas>
+  <aside>
+    <h1>Juice kit</h1>
+    <p class="note">Each button fires one effect on the stage. Tap the stage for the tap response. Sound starts after the first click.</p>
+    <div class="settings">
+      <label><input id="mute" type="checkbox"> Mute</label>
+      <label>Volume <input id="volume" type="range" min="0" max="100" value="80"></label>
+      <label><input id="haptics" type="checkbox" checked> Haptics</label>
+      <label><input id="reduced" type="checkbox"> Reduced motion</label>
+    </div>
+    <div id="status"></div>
+    <div id="controls"></div>
+    <section><h2>Easing</h2><canvas id="curves"></canvas></section>
+  </aside>
+</main>
+<script>/*BUNDLE*/</script>
+</body>
+</html>

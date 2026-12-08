@@ -1,0 +1,352 @@
+@import "tailwindcss" source(none);
+@import "./styles/stage.css";
+@import "./styles/pot.css";
+@import "./styles/board.css";
+/* Last: its desktop rules override the component defaults above. */
+@import "./styles/layout.css";
+@source "./";
+@source "../index.html";
+
+/* Tokens: see "Décision du 2026-12-08" at the top of DESIGN.md. Every value comes from the CSS of
+   baton.meme (research/site/html/main.css). Tailwind defaults are cleared on purpose. */
+@theme {
+  --color-*: initial;
+  --color-forest: #0a1c15;
+  --color-panel: #10271e;
+  --color-panel-deep: #0b1e16;
+  --color-field: #091c13;
+  --color-raised: #173f2a;
+  --color-memo-shadow: #183324;
+  --color-mint: #8af0b4;
+  --color-mint-bright: #b1ffce;
+  --color-mint-wash: rgb(138 240 180 / 0.07);
+  --color-mint-edge: rgb(138 240 180 / 0.31);
+  --color-on-mint: #102b1b;
+  --color-ink: #f5faf6;
+  --color-muted: #a6b6ad;
+  --color-label: #d3e1d7;
+  --color-line: rgb(255 255 255 / 0.125);
+  --color-line-button: rgb(255 255 255 / 0.21);
+  --color-line-link: rgb(255 255 255 / 0.27);
+  --color-line-control: rgb(255 255 255 / 0.4);
+  --color-hover-wash: rgb(255 255 255 / 0.063);
+  --color-gold: #e8bc60;
+  --color-gold-bright: #f4d589;
+  --color-on-gold: #3b2b0d;
+  --color-print: #dce8dc;
+  --color-print-ink: #163021;
+  --color-memo: #080e0b;
+  --color-memo-top: #9dac9f;
+  --color-caption: #cfdfd3;
+  --color-caption-bar: #152c20;
+  --color-ticker-ink: #103c26;
+  --color-glass: rgb(11 52 34 / 0.42);
+  --color-glass-edge: rgb(255 255 255 / 0.31);
+  --color-glass-shadow: rgb(8 39 24 / 0.63);
+  --color-shade: #06180f;
+  --color-error: #ffbd9d;
+  --color-error-wash: rgb(113 50 29 / 0.145);
+  --color-error-edge: rgb(237 155 121 / 0.31);
+  --color-baton-white: #ffffff;
+  --color-baton-white-base: #f4f8f6;
+  --color-baton-white-shade: #dbe5e0;
+  --color-baton-white-top: #e6ede9;
+  --color-baton-mint: #7fd3a4;
+  --color-baton-mint-shade: #5fb886;
+  --color-baton-mint-light: #a9e5c5;
+  --color-art-wall: #fbf2df;
+  --color-art-floor: #f3e4c4;
+  --color-art-seam: #e6d1a7;
+  --color-art-gold: #f2c14e;
+
+  --font-*: initial;
+  --font-display: "Manrope", "Manrope Fallback", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "DM Sans", "DM Sans Fallback", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+
+  --text-*: initial;
+  --text-label: 0.6875rem;
+  --text-label--line-height: 1.6;
+  --text-label--letter-spacing: 0.16em;
+  --text-label--font-weight: 600;
+  --text-caption: 0.8125rem;
+  --text-caption--line-height: 1.6;
+  --text-button: 0.875rem;
+  --text-button--line-height: 1.2;
+  --text-button--font-weight: 700;
+  --text-body: 1rem;
+  --text-body--line-height: 1.6;
+  --text-title: 1.5625rem;
+  --text-title--line-height: 1.15;
+  --text-title--letter-spacing: -0.032em;
+  --text-title--font-weight: 500;
+
+  --radius-*: initial;
+  --radius-print: 3px;
+  --radius-field: 5px;
+  --radius-button: 6px;
+  --radius-panel: 12px;
+  --radius-full: 9999px;
+
+  --shadow-*: initial;
+  --shadow-print: 0 16px 28px rgb(0 0 0 / 0.2);
+  --shadow-memo: 9px 12px 0 var(--color-memo-shadow);
+  --shadow-entry: 0 12px 40px rgb(23 41 31 / 0.22), 0 0 35px rgb(138 240 180 / 0.17);
+  --shadow-dot: 0 0 12px rgb(138 240 180 / 0.53);
+  --inset-shadow-*: initial;
+  --drop-shadow-*: initial;
+  --text-shadow-*: initial;
+
+  --spacing: 0.25rem;
+
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --duration-hover: 200ms;
+  --duration-fade: 240ms;
+}
+
+@font-face {
+  font-family: "Manrope";
+  font-style: normal;
+  font-weight: 200 800;
+  font-display: swap;
+  src: url("/fonts/manrope-latin.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Manrope";
+  font-style: normal;
+  font-weight: 200 800;
+  font-display: swap;
+  src: url("/fonts/manrope-latin-ext.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329,
+    U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: "DM Sans";
+  font-style: normal;
+  font-weight: 100 1000;
+  font-display: swap;
+  src: url("/fonts/dm-sans-latin.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "DM Sans";
+  font-style: normal;
+  font-weight: 100 1000;
+  font-display: swap;
+  src: url("/fonts/dm-sans-latin-ext.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329,
+    U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: "Manrope Fallback";
+  src: local("Arial");
+  ascent-override: 103.31%;
+  descent-override: 29.07%;
+  line-gap-override: 0%;
+  size-adjust: 103.19%;
+}
+@font-face {
+  font-family: "DM Sans Fallback";
+  src: local("Arial");
+  ascent-override: 94.9%;
+  descent-override: 29.66%;
+  line-gap-override: 0%;
+  size-adjust: 104.53%;
+}
+
+@layer base {
+  html {
+    color-scheme: dark;
+    background-color: var(--color-forest);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    font-synthesis: none;
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
+  body {
+    min-height: 100dvh;
+    overflow-x: clip;
+    font-size: var(--text-body);
+    font-weight: 400;
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+    -webkit-tap-highlight-color: transparent;
+  }
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display);
+    font-weight: 500;
+    color: var(--color-ink);
+    text-wrap: balance;
+  }
+  code {
+    font-family: var(--font-mono);
+    font-weight: 500;
+  }
+  button,
+  a {
+    touch-action: manipulation;
+  }
+  :focus-visible {
+    outline: 3px solid var(--color-mint);
+    outline-offset: 5px;
+  }
+  [tabindex="-1"]:focus {
+    outline: none;
+  }
+  ::selection {
+    background-color: var(--color-mint);
+    color: var(--color-on-mint);
+  }
+  [hidden] {
+    display: none !important;
+  }
+}
+
+@layer components {
+  .skip-link {
+    position: absolute;
+    left: 12px;
+    top: 12px;
+    z-index: 60;
+    padding: 14px 20px;
+    border-radius: var(--radius-button);
+    background-color: var(--color-mint);
+    color: var(--color-on-mint);
+    font-size: var(--text-button);
+    font-weight: 700;
+    transform: translateY(-200%);
+  }
+  .skip-link:focus {
+    transform: translateY(0);
+  }
+  .noscript {
+    padding: 24px;
+    color: var(--color-ink);
+  }
+
+  /* Small capitals over a value, like the section labels of baton.meme. */
+  .caps-label {
+    font-size: var(--text-label);
+    font-weight: 600;
+    line-height: 1.6;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: var(--color-muted);
+  }
+  /* The live mint dot of the official eyebrow. */
+  .live-dot {
+    display: inline-block;
+    flex: none;
+    width: 7px;
+    height: 7px;
+    border-radius: var(--radius-full);
+    background-color: var(--color-mint);
+    box-shadow: var(--shadow-dot);
+  }
+
+  /* Buttons: the .button of baton.meme. 52 px, 6 px corners, 14 px bold, the arrow at the end. */
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 24px;
+    min-height: 52px;
+    padding: 15px 21px;
+    border: 0;
+    border-radius: var(--radius-button);
+    font-family: var(--font-sans);
+    font-size: var(--text-button);
+    font-weight: 700;
+    line-height: 1.2;
+    cursor: pointer;
+    user-select: none;
+    transition:
+      transform var(--duration-hover) var(--ease-out),
+      background-color var(--duration-hover) var(--ease-out),
+      opacity var(--duration-fade) var(--ease-out);
+  }
+  .btn-arrow {
+    display: inline-block;
+    font-weight: 400;
+    transition: transform var(--duration-hover) var(--ease-out);
+  }
+  .btn-mint {
+    background-color: var(--color-mint);
+    color: var(--color-on-mint);
+  }
+  .btn-gold {
+    background-color: var(--color-gold);
+    color: var(--color-on-gold);
+  }
+  .btn-outline {
+    background-color: transparent;
+    color: var(--color-ink);
+    box-shadow: inset 0 0 0 1px var(--color-line-button);
+  }
+  .btn[aria-disabled="true"] {
+    opacity: 0.6;
+    cursor: default;
+  }
+  @media (hover: hover) {
+    .btn:hover:not([aria-disabled="true"]) {
+      transform: translateY(-2px);
+    }
+    .btn:hover:not([aria-disabled="true"]) .btn-arrow {
+      transform: translate(2px, -2px);
+    }
+    .btn-mint:hover:not([aria-disabled="true"]) {
+      background-color: var(--color-mint-bright);
+    }
+    .btn-gold:hover:not([aria-disabled="true"]) {
+      background-color: var(--color-gold-bright);
+    }
+    .btn-outline:hover:not([aria-disabled="true"]) {
+      background-color: var(--color-hover-wash);
+    }
+  }
+
+  /* The .text-link of baton.meme: underlined by a thin rule 8 px under the text, mint on hover.
+     The ::after widens the hit area to 44 px without moving the rule. */
+  .text-link {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    padding: 8px 0;
+    border: 0;
+    border-bottom: 1px solid var(--color-line-link);
+    background: none;
+    color: var(--color-ink);
+    font: inherit;
+    font-size: var(--text-button);
+    line-height: 1.2;
+    cursor: pointer;
+    transition: color var(--duration-hover) var(--ease-out);
+  }
+  .text-link::after {
+    content: "";
+    position: absolute;
+    inset: -6px -8px;
+  }
+  @media (hover: hover) {
+    .text-link:hover {
+      color: var(--color-mint);
+    }
+  }
+
+  .icon {
+    width: 1.15em;
+    height: 1.15em;
+    flex: none;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+}

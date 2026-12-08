@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Baton CEO, character sheet (direction B)</title>
+<style>html,body{margin:0;background:#edf4eb}canvas{display:block}</style>
+</head>
+<body>
+<canvas id="sheet" width="2160" height="1350"></canvas>
+<script type="module">
+import { drawCharacterSheet } from "./character-sheet.js";
+import { loadFonts } from "./fonts.js";
+
+await loadFonts();
+drawCharacterSheet(document.getElementById("sheet").getContext("2d"));
+</script>
+</body>
+</html>

@@ -1,0 +1,24 @@
+{
+  "name": "baton",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite apps/site",
+    "build": "vite build apps/site",
+    "preview": "vite preview apps/site",
+    "test": "bun test",
+    "typecheck": "tsc --noEmit",
+    "verify": "bun packages/verifier/src/cli.ts",
+    "chain:pay": "bun scripts/chain/pay.ts",
+    "chain:watch": "bun scripts/chain/watch.ts",
+    "chain:init": "bun scripts/chain/init.ts",
+    "chain:rotate": "bun scripts/chain/rotate.ts"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/bun": "^1.4.5",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.1"
+  }
+}

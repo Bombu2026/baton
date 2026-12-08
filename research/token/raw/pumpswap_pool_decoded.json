@@ -1,0 +1,15 @@
+{
+ "owner_program": "pAMMBay6oceH9fJKBRHGP5D4bD4sWpmSwMn52FMfXEA",
+ "data_len": 301,
+ "discriminator_hex": "f19a6d0411b16dbc",
+ "pool_bump": 255,
+ "index": 0,
+ "creator": "HJg3kPiZjo6LD8aqKMYrV5kSaft7khkEkxpADpoYZzp1",
+ "base_mint": "Hg5Ja55T5wESq4vyFoiVCMeHXtGyVA69X2UHq8hgpump",
+ "quote_mint": "pumpCmXqMfrsAkQ5r49WcJnRayYRqmXz6ae8H7H9Dfn",
+ "lp_mint": "7V5KXNa2BCq8CYHDrqtvhFHC86dGhWe94uvqLbyBRbcm",
+ "pool_base_token_account": "65w5qCPq6nPMLSzn4ZCK3UYfgtVsXNdZAfUXaD6bT4ci",
+ "pool_quote_token_account": "7BzRkishU6Y7tRDM8Fk1upRDghD6nuZLAQ7JdKLGnCnv",
+ "lp_supply": 24192657081509,
+ "coin_creator": "CZqfz7EdR1bBz8Av6psui1P7Rq7tEQ6Wjos8NJMHCSdr"
+}

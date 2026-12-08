@@ -1,0 +1,37 @@
+{
+  "engine": "suggestion-box@2",
+  "vectors": [
+    {
+      "name": "perfect-bot",
+      "seed": "febda9bd079d570c6b62c8abdcad849971852c1c82ff6b3139d33684f5a5e102",
+      "ticks": 1427,
+      "inputs": "EgHiAdwDeAFcsAN5AagBqgJzAZcB5gN-AagCkgFnATDkA3YBNP4CdAGtAbQDcQE5jgR8Ae0BnAFjAZEBgAN5AQysBA",
+      "score": 63,
+      "stateHash": "a8ac3274f59dfcbd3a5dcbe420e578ac15737b51b5156e97251cd810e7c41d19"
+    },
+    {
+      "name": "noisy-bot",
+      "seed": "9983ceebdbc3cb3e66c9463a56fc3877f257fbe0ba3a40855a93a1f4653764a5",
+      "ticks": 1959,
+      "inputs": "HQEq4AOuAQGdAaoDxwEBggFYsgEB5gG-A3EBkgH-AcwBAbAB-gOYAQEd4gTlAQGJAbICcAGJAr4BbQF2hAPKAQEMigSmAQGJAZgD",
+      "score": 59,
+      "stateHash": "9a034d20bcfd44b5eb24daa111db2f55806c64265eee713b35db7f137dc76405"
+    },
+    {
+      "name": "mixed-rim-miss-timeout",
+      "seed": "bf9522d5b5ac8fbf20d37f8f5458da6cdeffa5d52fe4eaa8a5d754b6790eb8dc",
+      "ticks": 1808,
+      "inputs": "FwELggSYAQGRAdIDgAEBGpoDfgFO2AOEAQHAAtgEhAQBfeQDdwGnAcgDewGTAY4DgAEBggGyAnkB0AGsBIoBAc4BjAI",
+      "score": 38,
+      "stateHash": "a7114bea022d90542873616d8f8a65a491cb4cca00509c5800acda5b5e3fd3bf"
+    },
+    {
+      "name": "silent-timeouts",
+      "seed": "c77e9440d53b4835a9a0b9bc2837ed5b8a2fa0bd7f34bb24a33e1efb32040261",
+      "ticks": 4104,
+      "inputs": "",
+      "score": 0,
+      "stateHash": "d2b615248f081b12cf725246206a2a69d5d75debf8668dd2ce0c5f282a583eaa"
+    }
+  ]
+}

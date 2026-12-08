@@ -1,0 +1,57 @@
+[package]
+name = "baton_pot"
+version = "0.1.0"
+edition = "2021"
+# The SBF binary builds with the rustc of platform-tools v1.57 (1.95.0). Native
+# tests run on the host stable toolchain, 1.90: the lowest of the two.
+rust-version = "1.90"
+license = "Apache-2.0"
+publish = false
+
+# cargo-build-sbf 4.x reads this pin: a final SBPF v3 needs platform-tools
+# v1.53 or newer. v1.51 emits a primitive v3 (EM_SBF) that clusters reject.
+[package.metadata.solana]
+tools-version = "v1.57"
+
+[lib]
+crate-type = ["cdylib", "lib"]
+
+[features]
+# Turn on exactly one of them for a build that will be deployed. Each refuses to
+# compile while its cluster still holds a placeholder key in `src/constants.rs`.
+mainnet = []
+# Devnet build: test mint and devnet keys, distinct from mainnet.
+devnet = []
+
+[dependencies]
+pinocchio = { version = "~0.10.2", default-features = false, features = ["cpi"] }
+pinocchio-system = "~0.5.0"
+solana-address = { version = "2.0", default-features = false, features = ["decode"] }
+# A single macro_rules!, no dependency. Pinned for a reproducible build.
+solana-security-txt = "=1.1.3"
+
+[dev-dependencies]
+proptest = { version = "1", default-features = false, features = ["std"] }
+serde_json = "1"
+sha2 = "0.10"
+# Off-chain `find_program_address`, to recompute the engraved PDAs in tests only.
+solana-address = { version = "2.0", default-features = false, features = ["curve25519", "decode"] }
+
+[profile.release]
+overflow-checks = true
+lto = "fat"
+codegen-units = 1
+opt-level = 3
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(target_os, values("solana"))'] }
+
+[workspace]
+resolver = "3"
+exclude = ["tests-svm"]
+
+# solana-verify 0.6.1 picks its Docker image here: v4.3.0, cargo-build-sbf 4.3.0,
+# platform-tools v1.57. Without this table it stops: the lock file holds no
+# 1.x solana crate to guess from.
+[workspace.metadata.cli]
+solana = "4.3.0"

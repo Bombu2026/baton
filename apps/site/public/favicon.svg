@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <rect width="64" height="64" rx="12" fill="#0a1c15"/>
+  <g transform="translate(32 32) scale(0.27) translate(-13 -2) rotate(-32)" stroke="#0a1c15" stroke-width="4" stroke-linejoin="round">
+    <rect x="22" y="24" width="52" height="24" rx="5" fill="#7fd3a4"/>
+    <g fill="#5fb886" stroke="none">
+      <rect x="34" y="26" width="3.5" height="20"/>
+      <rect x="42" y="26" width="3.5" height="20"/>
+      <rect x="50" y="26" width="3.5" height="20"/>
+      <rect x="58" y="26" width="3.5" height="20"/>
+      <rect x="66" y="26" width="3.5" height="20"/>
+    </g>
+    <rect x="70" y="19" width="13" height="34" rx="6.5" fill="#7fd3a4"/>
+    <rect x="8" y="21" width="18" height="30" rx="9" fill="#7fd3a4"/>
+    <rect x="-14" y="-110" width="28" height="130" rx="5" fill="#f4f8f6"/>
+    <rect x="4" y="-106" width="8.5" height="122" fill="#dbe5e0" stroke="none"/>
+    <rect x="-18" y="96" width="36" height="16" rx="6" fill="#7fd3a4"/>
+    <rect x="-15" y="13" width="30" height="88" rx="3" fill="#7fd3a4"/>
+    <rect x="5" y="15" width="8.5" height="84" fill="#5fb886" stroke="none"/>
+  </g>
+</svg>

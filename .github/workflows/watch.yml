@@ -1,0 +1,74 @@
+# Reads only. Fails, and so notifies, when the day is unpaid at C + 3 h while a winner existed,
+# when the result key runs short of SOL, or when the on-chain payment differs from the verifier.
+name: watch
+
+on:
+  schedule:
+    - cron: "23 3 * * *"
+    - cron: "23 9 * * *"
+    - cron: "23 15 * * *"
+    - cron: "23 21 * * *"
+  workflow_dispatch:
+    inputs:
+      day:
+        description: "Day number (UTC days since 1970-01-01). Empty: the day whose payout window is open."
+        required: false
+        default: ""
+      cluster:
+        description: "Cluster"
+        type: choice
+        options: [devnet, mainnet]
+        default: devnet
+
+permissions: {}
+
+concurrency:
+  group: watch-${{ inputs.cluster || 'scheduled' }}-${{ inputs.day || 'latest' }}
+  cancel-in-progress: false
+
+jobs:
+  watch:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-bun
+      - name: Pick the cluster and the day
+        id: pick
+        env:
+          INPUT_CLUSTER: ${{ inputs.cluster }}
+          INPUT_DAY: ${{ inputs.day }}
+          DEFAULT_CLUSTER: ${{ vars.BATON_CLUSTER }}
+        run: |
+          set -euo pipefail
+          cluster="${INPUT_CLUSTER:-${DEFAULT_CLUSTER:-devnet}}"
+          case "$cluster" in
+            devnet|mainnet) ;;
+            *) echo "::error::unknown cluster"; exit 1 ;;
+          esac
+          day="$(bun scripts/chain/day.ts payable --day "$INPUT_DAY")"
+          { echo "cluster=$cluster"; echo "day=$day"; } >> "$GITHUB_OUTPUT"
+      - name: Settle the day from Arweave
+        env:
+          CLUSTER: ${{ steps.pick.outputs.cluster }}
+          DAY: ${{ steps.pick.outputs.day }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/watch"
+          code=0
+          bun packages/verifier/src/cli.ts --arweave "$CLUSTER" --day "$DAY" > "$RUNNER_TEMP/watch/result.json" || code=$?
+          if [ "$code" -ge 2 ]; then
+            echo "::error::the verifier stopped with exit $code"
+            exit "$code"
+          fi
+      - name: Compare the chain with the verifier
+        env:
+          CLUSTER: ${{ steps.pick.outputs.cluster }}
+          DAY: ${{ steps.pick.outputs.day }}
+        run: |
+          set -euo pipefail
+          bun scripts/chain/watch.ts --cluster "$CLUSTER" --day "$DAY" --result "$RUNNER_TEMP/watch/result.json"

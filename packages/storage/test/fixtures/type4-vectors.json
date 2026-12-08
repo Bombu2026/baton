@@ -1,0 +1,393 @@
+{
+ "source": "https://github.com/ardriveapp/turbo-upload/blob/HEAD/conformance/type4-vectors.json",
+ "generated_by": "@ardrive/turbo-sdk@2.1.0",
+ "seed_rule": "seed = SHA-256(UTF-8(\"turbo-upload type 4 corpus/\" + name)); public key from the seed by tweetnacl",
+ "vectors": [
+  {
+   "name": "empty-data-empty-tags",
+   "public_key_base58": "2w8gzZNQXQtMMgvRYtd8WTdfjpidnQQDwagcRuWuh64J",
+   "data_hex": "",
+   "tags": [],
+   "signed_item_hex": "0400b624f214ac6fad64bf6a4564d29f8838e2f472eb51e3da623d802551c18aedd70e760aeac59d47afda3d55f8c1c2cab85daafd231bfaa4937b86c50c4aae33061cb9bec4afa5e02eb690706a1152d0599cd036398b93f1287da6657a424ce113000000000000000000000000000000000000",
+   "id_b64url": "Ln60nG7FtVyou3C9AGMbLATyZ82txFXpY5ACyk9tt14"
+  },
+  {
+   "name": "ascii-data-no-tags",
+   "public_key_base58": "F9CcDkoXzYgggqMqkp2xck6PSKhEGaj4U8ag1EG4HCsk",
+   "data_hex": "68656c6c6f20776f726c64",
+   "tags": [],
+   "signed_item_hex": "0400ee6c5ac1fb3f56f088f6081e636c84bfb3ecbcf45d0b8bdb4ea24eb5642e60145e331ec1f990bbe2580f8ac41ced7d801cb46cc3d14e56130721c73140052e09d21d63462dc3f69cd74e68d4086ff72a779827baccb21b4921f4bcecc7a1805b00000000000000000000000000000000000068656c6c6f20776f726c64",
+   "id_b64url": "kjkXLm0mL_Yam3c8l8o4lAD2JcEQa7Ui67mrpb2SwUY"
+  },
+  {
+   "name": "one-tag",
+   "public_key_base58": "4h7WnxjqQ5JvxU3yGGHa7oxwcDiA1cjbBLuVYLPZG3HL",
+   "data_hex": "7b7d",
+   "tags": [
+    {
+     "name": "Content-Type",
+     "value": "application/json"
+    }
+   ],
+   "signed_item_hex": "0400e7913506b98c6028d0ae801218ca4478a8f0d5e42edfeb0800ace0339ca87b4f0ef3c5922749037437412a86c715e3dd1e8694482b3f2bd4218497b9aa9db20636d9a87d6d0bbe4b161c8aa7d9024802c85c8bf5f07046771400e76db2f3c0530000010000000000000020000000000000000218436f6e74656e742d54797065206170706c69636174696f6e2f6a736f6e007b7d",
+   "id_b64url": "QHka9FSRgqtsZUG8CkRPp-6F0l8kiLNcMAkGVY0OL8g"
+  },
+  {
+   "name": "several-tags",
+   "public_key_base58": "47gv5WEkASxb5dVhHiYnacHoGpW5qye6WBVFrzFCZWy8",
+   "data_hex": "7061796c6f6164",
+   "tags": [
+    {
+     "name": "Content-Type",
+     "value": "text/plain"
+    },
+    {
+     "name": "App-Name",
+     "value": "turbo-upload"
+    },
+    {
+     "name": "App-Version",
+     "value": "0.1.0"
+    },
+    {
+     "name": "Unix-Time",
+     "value": "1756425600"
+    },
+    {
+     "name": "Anchor-Kind",
+     "value": "commitment"
+    }
+   ],
+   "signed_item_hex": "04009193f29cbdbd39bd6af3f4b11a17e5a3c3b0c1854990719f61c61f19388ad822000bd2c4ac44203c299d06beb9dd6642fa98d9acb3ee71df51edb960c2272d092e49ad856cd681ca357c120d503c095bf3cf40acdc1cac169bdb9444b3d9d9fb000005000000000000006e000000000000000a18436f6e74656e742d5479706514746578742f706c61696e104170702d4e616d6518747572626f2d75706c6f6164164170702d56657273696f6e0a302e312e3012556e69782d54696d65143137353634323536303016416e63686f722d4b696e6414636f6d6d69746d656e74007061796c6f6164",
+   "id_b64url": "DZW68AZLp5MhskqPrQ9L4CuQ-z2yBvZb-MDFobPb-6M"
+  },
+  {
+   "name": "duplicate-tag-names",
+   "public_key_base58": "HitqSe2Fi5bucQkskbQwWvrQD7Mqch6d1JmSZ6PC56Mj",
+   "data_hex": "6475706573",
+   "tags": [
+    {
+     "name": "Topic",
+     "value": "alpha"
+    },
+    {
+     "name": "Topic",
+     "value": "beta"
+    },
+    {
+     "name": "Topic",
+     "value": "gamma"
+    }
+   ],
+   "signed_item_hex": "0400444e0e405e487f9ebbcf792060ee44bd152d1f3037560facef41d564bb67eeade5c5718928de71013e69eab8412556292a6ca0a1751564fe3b6716671e209105f8766a0c460747639bdfe20e2f099810ecde7d8e2159fd3dee00f167bc16beb6000003000000000000002500000000000000060a546f7069630a616c7068610a546f70696308626574610a546f7069630a67616d6d61006475706573",
+   "id_b64url": "VWMH4UKHfVOWJbOMOUPkaMJqwnsi98qAtGHHk3I1p90"
+  },
+  {
+   "name": "unicode-tags",
+   "public_key_base58": "G7BrniXMcWiNyg11DKyMuP2YGyc598j3ehyU9YoDHvKf",
+   "data_hex": "756e69636f6465",
+   "tags": [
+    {
+     "name": "Título",
+     "value": "café résumé"
+    },
+    {
+     "name": "名前",
+     "value": "値"
+    },
+    {
+     "name": "Ключ",
+     "value": "значение"
+    },
+    {
+     "name": "emoji",
+     "value": "🎉🚀"
+    },
+    {
+     "name": "🔑",
+     "value": "🗝"
+    }
+   ],
+   "signed_item_hex": "040021d592bd701238b693f1d8b3a0191e5bf74dd1151aa4e28414407c30a07a389e2922d4bb4855f01b39b062374c07393625b5fe3588069773a8030eb578eccd05e07510ffadf619f12a56c7ca3c994db8d4d058ee9099803147f451f2a98e476e0000050000000000000057000000000000000a0e54c3ad74756c6f1c636166c3a92072c3a973756dc3a90ce5908de5898d06e580a410d09ad0bbd18ed18720d0b7d0bdd0b0d187d0b5d0bdd0b8d0b50a656d6f6a6910f09f8e89f09f9a8008f09f949108f09f979d00756e69636f6465",
+   "id_b64url": "s5ULTfYj63AtMjiTa56llHO8LGgHVKy4OsfRNoyOUSc"
+  },
+  {
+   "name": "binary-data-all-bytes",
+   "public_key_base58": "8uBdXka16VgzwyVJVDxm54X1GfKFnLes9dVU1WSHdHG4",
+   "data_hex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff",
+   "tags": [
+    {
+     "name": "Content-Type",
+     "value": "application/octet-stream"
+    }
+   ],
+   "signed_item_hex": "0400013581d9c0e54692bdf7eaa60afda6ddda153b8ecd1a35e4e3e20fcb85e293b8fedc7f631ef9df7a1c5448a927ab37442458c6f6e02417417acad9c18292270a7560079d55e3af15a4cfb082e529c2a50d1c3c9ade7ffa666f479507c47489290000010000000000000028000000000000000218436f6e74656e742d54797065306170706c69636174696f6e2f6f637465742d73747265616d00000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff",
+   "id_b64url": "RFIigNN7rtcMLN-ngiqrXsUYusIHn77IGFCRjIf5nOU"
+  },
+  {
+   "name": "tag-count-varint-boundary",
+   "public_key_base58": "5H5Je3M1WZHbaRUHSfaaQuyaZihsvAb71Y5bjQYYpQe3",
+   "data_hex": "36342074616773",
+   "tags": [
+    {
+     "name": "n0",
+     "value": "v0"
+    },
+    {
+     "name": "n1",
+     "value": "v1"
+    },
+    {
+     "name": "n2",
+     "value": "v2"
+    },
+    {
+     "name": "n3",
+     "value": "v3"
+    },
+    {
+     "name": "n4",
+     "value": "v4"
+    },
+    {
+     "name": "n5",
+     "value": "v5"
+    },
+    {
+     "name": "n6",
+     "value": "v6"
+    },
+    {
+     "name": "n7",
+     "value": "v7"
+    },
+    {
+     "name": "n8",
+     "value": "v8"
+    },
+    {
+     "name": "n9",
+     "value": "v9"
+    },
+    {
+     "name": "n10",
+     "value": "v10"
+    },
+    {
+     "name": "n11",
+     "value": "v11"
+    },
+    {
+     "name": "n12",
+     "value": "v12"
+    },
+    {
+     "name": "n13",
+     "value": "v13"
+    },
+    {
+     "name": "n14",
+     "value": "v14"
+    },
+    {
+     "name": "n15",
+     "value": "v15"
+    },
+    {
+     "name": "n16",
+     "value": "v16"
+    },
+    {
+     "name": "n17",
+     "value": "v17"
+    },
+    {
+     "name": "n18",
+     "value": "v18"
+    },
+    {
+     "name": "n19",
+     "value": "v19"
+    },
+    {
+     "name": "n20",
+     "value": "v20"
+    },
+    {
+     "name": "n21",
+     "value": "v21"
+    },
+    {
+     "name": "n22",
+     "value": "v22"
+    },
+    {
+     "name": "n23",
+     "value": "v23"
+    },
+    {
+     "name": "n24",
+     "value": "v24"
+    },
+    {
+     "name": "n25",
+     "value": "v25"
+    },
+    {
+     "name": "n26",
+     "value": "v26"
+    },
+    {
+     "name": "n27",
+     "value": "v27"
+    },
+    {
+     "name": "n28",
+     "value": "v28"
+    },
+    {
+     "name": "n29",
+     "value": "v29"
+    },
+    {
+     "name": "n30",
+     "value": "v30"
+    },
+    {
+     "name": "n31",
+     "value": "v31"
+    },
+    {
+     "name": "n32",
+     "value": "v32"
+    },
+    {
+     "name": "n33",
+     "value": "v33"
+    },
+    {
+     "name": "n34",
+     "value": "v34"
+    },
+    {
+     "name": "n35",
+     "value": "v35"
+    },
+    {
+     "name": "n36",
+     "value": "v36"
+    },
+    {
+     "name": "n37",
+     "value": "v37"
+    },
+    {
+     "name": "n38",
+     "value": "v38"
+    },
+    {
+     "name": "n39",
+     "value": "v39"
+    },
+    {
+     "name": "n40",
+     "value": "v40"
+    },
+    {
+     "name": "n41",
+     "value": "v41"
+    },
+    {
+     "name": "n42",
+     "value": "v42"
+    },
+    {
+     "name": "n43",
+     "value": "v43"
+    },
+    {
+     "name": "n44",
+     "value": "v44"
+    },
+    {
+     "name": "n45",
+     "value": "v45"
+    },
+    {
+     "name": "n46",
+     "value": "v46"
+    },
+    {
+     "name": "n47",
+     "value": "v47"
+    },
+    {
+     "name": "n48",
+     "value": "v48"
+    },
+    {
+     "name": "n49",
+     "value": "v49"
+    },
+    {
+     "name": "n50",
+     "value": "v50"
+    },
+    {
+     "name": "n51",
+     "value": "v51"
+    },
+    {
+     "name": "n52",
+     "value": "v52"
+    },
+    {
+     "name": "n53",
+     "value": "v53"
+    },
+    {
+     "name": "n54",
+     "value": "v54"
+    },
+    {
+     "name": "n55",
+     "value": "v55"
+    },
+    {
+     "name": "n56",
+     "value": "v56"
+    },
+    {
+     "name": "n57",
+     "value": "v57"
+    },
+    {
+     "name": "n58",
+     "value": "v58"
+    },
+    {
+     "name": "n59",
+     "value": "v59"
+    },
+    {
+     "name": "n60",
+     "value": "v60"
+    },
+    {
+     "name": "n61",
+     "value": "v61"
+    },
+    {
+     "name": "n62",
+     "value": "v62"
+    },
+    {
+     "name": "n63",
+     "value": "v63"
+    }
+   ],
+   "signed_item_hex": "0400f702d50b9987293445286dd3da56228a0fb6822943040c42a09dcab14846ffd74e75e3255b9ebf416716ea109769c1674fce57d3e975e3e19041846eb6314b0f3f8ce846a82d36436d369d69084b4eb82d4b33b6ed0ebe72bd133ce43143860800004000000000000000ef010000000000008001046e30047630046e31047631046e32047632046e33047633046e34047634046e35047635046e36047636046e37047637046e38047638046e39047639066e313006763130066e313106763131066e313206763132066e313306763133066e313406763134066e313506763135066e313606763136066e313706763137066e313806763138066e313906763139066e323006763230066e323106763231066e323206763232066e323306763233066e323406763234066e323506763235066e323606763236066e323706763237066e323806763238066e323906763239066e333006763330066e333106763331066e333206763332066e333306763333066e333406763334066e333506763335066e333606763336066e333706763337066e333806763338066e333906763339066e343006763430066e343106763431066e343206763432066e343306763433066e343406763434066e343506763435066e343606763436066e343706763437066e343806763438066e343906763439066e353006763530066e353106763531066e353206763532066e353306763533066e353406763534066e353506763535066e353606763536066e353706763537066e353806763538066e353906763539066e363006763630066e363106763631066e363206763632066e3633067636330036342074616773",
+   "id_b64url": "KmtcFdPAIvmt-1or2ZAHIk3f6OXKcEV1m9T4wMPfb2Q"
+  }
+ ]
+}

@@ -1,0 +1,162 @@
+{
+  "program": "baton_pot",
+  "abiVersion": 1,
+  "note": "Checked against the Rust code by programs/baton_pot/tests/abi_parity.rs. Change both together.",
+  "clusters": {
+    "mainnet": {
+      "placeholderKeys": true,
+      "programId": "BGbKkT5aTZiRPbcBzPjjWd5QjmXnwk1aGtCRt1zrg72t",
+      "mint": "Hg5Ja55T5wESq4vyFoiVCMeHXtGyVA69X2UHq8hgpump",
+      "initialResultKey": "7tLwF5Z2mmUjgDo18tjR91WqSoeXXBMRUPZj26e6wZry",
+      "coldKey": "DpLcUrASffddMdG6e8ZQwAiGa4x9ey7RjsJ2ybiq8KoA",
+      "pot": { "address": "F1CJPpEEkTuXGW2x5xTFN3GCK3oercoHQrb3hcm9hjHB", "bump": 254 },
+      "state": { "address": "CPFx1zd4hauytoVTzE53bApXGQE9nEdQjxHqZXjMv9kM", "bump": 255 },
+      "potTokenAccount": "g7cApXcPhKorH971RpX4vt3AJFss9mFKyF6suytBcU2"
+    },
+    "devnet": {
+      "placeholderKeys": false,
+      "programId": "BiQHRvzP5HTEdTaCkcKSYZTYppgVoerjn5PDEWhvmnvo",
+      "mint": "8NCqRPB2NsSnVCxCAS4MLVa8AqGkR1qTYmMH3a464BaZ",
+      "initialResultKey": "4dDydmEYZKiBHEZSjCZ7PWXux15TFW9TXoEiAuXQjaBV",
+      "coldKey": "D8S2NzBwDTA6Je1qapUUmCVSsADppJq9B75cLyt7x56x",
+      "pot": { "address": "AzAi7oP8tnC1Yi3WKDk4XRb3HMttkjYEPh7tAQsmELSB", "bump": 255 },
+      "state": { "address": "2YeJncXJoRcoVbZNADYq73n5GeBQeJxj3Q5yKQ9oC54n", "bump": 255 },
+      "potTokenAccount": "9U3Uuf6u3MZqPNVqrCLJiVAFcTxqpujh56HSr6zc9CH3"
+    }
+  },
+  "programs": {
+    "token2022Program": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+    "memoProgram": "MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr",
+    "systemProgram": "11111111111111111111111111111111",
+    "associatedTokenProgram": "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL"
+  },
+  "mintDecimals": 6,
+  "pdas": {
+    "pot": { "seeds": [{ "utf8": "pot", "hex": "706f74" }], "programId": "programId" },
+    "state": { "seeds": [{ "utf8": "state", "hex": "7374617465" }], "programId": "programId" },
+    "potTokenAccount": {
+      "seeds": ["pot", "token2022Program", "mint"],
+      "programId": "associatedTokenProgram"
+    }
+  },
+  "addressSources": {
+    "null": "chosen by the caller",
+    "state.resultKey": "read from the State account at runtime",
+    "data.newResultKey": "the newResultKey field of the instruction data",
+    "other": "key of the cluster entry or of `programs`"
+  },
+  "instructions": [
+    {
+      "name": "init",
+      "discriminator": 0,
+      "data": {
+        "minLen": 1,
+        "maxLen": 1,
+        "fields": [{ "name": "discriminator", "type": "u8", "offset": 0, "size": 1 }]
+      },
+      "accounts": [
+        { "name": "payer", "signer": true, "writable": true, "address": null },
+        { "name": "state", "signer": false, "writable": true, "address": "state" },
+        { "name": "systemProgram", "signer": false, "writable": false, "address": "systemProgram" }
+      ]
+    },
+    {
+      "name": "pay",
+      "discriminator": 1,
+      "data": {
+        "minLen": 10,
+        "maxLen": 265,
+        "fields": [
+          { "name": "discriminator", "type": "u8", "offset": 0, "size": 1 },
+          { "name": "day", "type": "u64le", "offset": 1, "size": 8 },
+          {
+            "name": "memo",
+            "type": "bytes",
+            "offset": 9,
+            "minSize": 1,
+            "maxSize": 256,
+            "note": "rest of the data, UTF-8 checked by the Memo program"
+          }
+        ]
+      },
+      "accounts": [
+        { "name": "resultKey", "signer": true, "writable": false, "address": "state.resultKey" },
+        { "name": "state", "signer": false, "writable": true, "address": "state" },
+        { "name": "pot", "signer": false, "writable": false, "address": "pot" },
+        { "name": "potTokenAccount", "signer": false, "writable": true, "address": "potTokenAccount" },
+        { "name": "destination", "signer": false, "writable": true, "address": null },
+        { "name": "mint", "signer": false, "writable": false, "address": "mint" },
+        { "name": "token2022Program", "signer": false, "writable": false, "address": "token2022Program" },
+        { "name": "memoProgram", "signer": false, "writable": false, "address": "memoProgram" }
+      ],
+      "destination": "Token-2022 account of the mint, not held by pot"
+    },
+    {
+      "name": "rotate",
+      "discriminator": 2,
+      "data": {
+        "minLen": 33,
+        "maxLen": 33,
+        "fields": [
+          { "name": "discriminator", "type": "u8", "offset": 0, "size": 1 },
+          { "name": "newResultKey", "type": "pubkey", "offset": 1, "size": 32 }
+        ]
+      },
+      "accounts": [
+        { "name": "coldKey", "signer": true, "writable": false, "address": "coldKey" },
+        { "name": "state", "signer": false, "writable": true, "address": "state" },
+        { "name": "newResultKey", "signer": true, "writable": false, "address": "data.newResultKey" }
+      ],
+      "newResultKey": "not the null key, not the cold key, not the current result key; equal to the co-signing newResultKey account"
+    }
+  ],
+  "accounts": {
+    "state": {
+      "size": 41,
+      "owner": "programId",
+      "fields": [
+        { "name": "tag", "type": "u8", "offset": 0, "size": 1, "value": 1 },
+        { "name": "lastPaidDay", "type": "u64le", "offset": 1, "size": 8 },
+        { "name": "resultKey", "type": "pubkey", "offset": 9, "size": 32 }
+      ]
+    }
+  },
+  "time": {
+    "secondsPerDay": 86400,
+    "payoutDelaySeconds": 7200,
+    "payoutWindowSeconds": 86400,
+    "rule": "day d pays when (d+1)*secondsPerDay + payoutDelaySeconds <= clock < that + payoutWindowSeconds, and d > lastPaidDay"
+  },
+  "errorEncoding": "InstructionError::Custom(code)",
+  "errors": [
+    { "code": 0, "name": "WrongProgramId" },
+    { "code": 1, "name": "InvalidInstruction" },
+    { "code": 2, "name": "NotResultKey" },
+    { "code": 3, "name": "ResultKeyNotSigner" },
+    { "code": 4, "name": "WrongState" },
+    { "code": 5, "name": "WrongPot" },
+    { "code": 6, "name": "WrongPotTokenAccount" },
+    { "code": 7, "name": "WrongMint" },
+    { "code": 8, "name": "WrongTokenProgram" },
+    { "code": 9, "name": "WrongMemoProgram" },
+    { "code": 10, "name": "WrongSystemProgram" },
+    { "code": 11, "name": "DestinationIsPot" },
+    { "code": 12, "name": "DayAlreadyPaid" },
+    { "code": 13, "name": "DayOutOfRange" },
+    { "code": 14, "name": "TooEarly" },
+    { "code": 15, "name": "TooLate" },
+    { "code": 16, "name": "EmptyPot" },
+    { "code": 17, "name": "AlreadyInitialized" },
+    { "code": 18, "name": "PayerNotSigner" },
+    { "code": 19, "name": "StateNotWritable" },
+    { "code": 20, "name": "WrongAccountCount" },
+    { "code": 21, "name": "NotColdKey" },
+    { "code": 22, "name": "ColdKeyNotSigner" },
+    { "code": 23, "name": "NullResultKey" },
+    { "code": 24, "name": "ResultKeyIsColdKey" },
+    { "code": 25, "name": "UnchangedResultKey" },
+    { "code": 26, "name": "WrongDestination" },
+    { "code": 27, "name": "NewResultKeyNotSigner" },
+    { "code": 28, "name": "NewResultKeyMismatch" }
+  ]
+}

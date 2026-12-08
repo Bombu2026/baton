@@ -1,0 +1,6 @@
+# LiteSVM 0.18 needs Rust 1.97.1; Agave 4.4 crates declare 1.98.1.
+# This file pins the host toolchain of this test workspace only: the parent
+# crate keeps the host stable toolchain, and its SBF build uses platform-tools.
+[toolchain]
+channel = "1.98.1"
+profile = "minimal"

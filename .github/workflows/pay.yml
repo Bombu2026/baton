@@ -1,0 +1,154 @@
+# Pays the day whose payout window is open (02:00 to 02:00 UTC). Two jobs: `compute` settles the
+# day and plans the payment with no secret; `sign` runs only when the plan says ready, reads
+# State again, checks everything once more and signs. Only `sign` sees the result key.
+# Private repository on the Free plan: no environment, so the devnet repository secret only,
+# and mainnet is refused while the repository is private (research/plan/launch.md §4, §7.3).
+name: pay
+
+on:
+  schedule:
+    - cron: "3 2 * * *"
+    - cron: "17 2 * * *"
+    - cron: "41 2 * * *"
+    - cron: "29 3 * * *"
+    - cron: "11 4 * * *"
+    - cron: "23 5 * * *"
+    - cron: "37 7 * * *"
+    - cron: "13 10 * * *"
+    - cron: "47 14 * * *"
+    - cron: "31 19 * * *"
+  workflow_dispatch:
+    inputs:
+      day:
+        description: "Day number (UTC days since 1970-01-01). Empty: the day whose payout window is open."
+        required: false
+        default: ""
+      cluster:
+        description: "Cluster"
+        type: choice
+        options: [devnet, mainnet]
+        default: devnet
+
+permissions: {}
+
+concurrency:
+  group: pay-${{ inputs.cluster || 'scheduled' }}-${{ inputs.day || 'latest' }}
+  cancel-in-progress: false
+
+jobs:
+  compute:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    outputs:
+      cluster: ${{ steps.pick.outputs.cluster }}
+      day: ${{ steps.pick.outputs.day }}
+      status: ${{ steps.plan.outputs.status }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-bun
+      - name: Pick the cluster and the day, refuse mainnet on a private repository
+        id: pick
+        env:
+          INPUT_CLUSTER: ${{ inputs.cluster }}
+          INPUT_DAY: ${{ inputs.day }}
+          DEFAULT_CLUSTER: ${{ vars.BATON_CLUSTER }}
+          REPO_PRIVATE: ${{ github.event.repository.private }}
+        run: |
+          set -euo pipefail
+          cluster="${INPUT_CLUSTER:-${DEFAULT_CLUSTER:-devnet}}"
+          case "$cluster" in
+            devnet|mainnet) ;;
+            *) echo "::error::unknown cluster"; exit 1 ;;
+          esac
+          if [ "$cluster" = mainnet ] && [ "$REPO_PRIVATE" != false ]; then
+            echo "::error::mainnet is refused while the repository is private"
+            exit 1
+          fi
+          day="$(bun scripts/chain/day.ts payable --day "$INPUT_DAY")"
+          { echo "cluster=$cluster"; echo "day=$day"; } >> "$GITHUB_OUTPUT"
+      - name: Settle the day from Arweave (no secret)
+        env:
+          CLUSTER: ${{ steps.pick.outputs.cluster }}
+          DAY: ${{ steps.pick.outputs.day }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/pay"
+          code=0
+          bun packages/verifier/src/cli.ts --arweave "$CLUSTER" --day "$DAY" > "$RUNNER_TEMP/pay/result.json" || code=$?
+          if [ "$code" -ge 2 ]; then
+            echo "::error::the verifier stopped with exit $code"
+            exit "$code"
+          fi
+      - name: Plan the payment (no secret)
+        id: plan
+        env:
+          CLUSTER: ${{ steps.pick.outputs.cluster }}
+          DAY: ${{ steps.pick.outputs.day }}
+        run: |
+          set -euo pipefail
+          code=0
+          bun scripts/chain/pay.ts --plan --cluster "$CLUSTER" --day "$DAY" --result "$RUNNER_TEMP/pay/result.json" > "$RUNNER_TEMP/pay/plan.json" || code=$?
+          cat "$RUNNER_TEMP/pay/plan.json"
+          echo "status=$(jq -r '.status // "error"' "$RUNNER_TEMP/pay/plan.json")" >> "$GITHUB_OUTPUT"
+          exit "$code"
+      - if: steps.plan.outputs.status == 'ready'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pay-input
+          path: ${{ runner.temp }}/pay/result.json
+          if-no-files-found: error
+          retention-days: 90
+
+  sign:
+    needs: compute
+    if: needs.compute.outputs.status == 'ready'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    concurrency:
+      group: pay-sign-${{ needs.compute.outputs.cluster }}-${{ needs.compute.outputs.day }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-bun
+      - name: Guard the cluster and the day
+        env:
+          CLUSTER: ${{ needs.compute.outputs.cluster }}
+          DAY: ${{ needs.compute.outputs.day }}
+        run: |
+          set -euo pipefail
+          if [ "$CLUSTER" != devnet ]; then
+            echo "::error::this workflow holds the devnet result key only"
+            exit 1
+          fi
+          case "$DAY" in
+            ''|*[!0-9]*) echo "::error::invalid day"; exit 1 ;;
+          esac
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: pay-input
+          path: ${{ runner.temp }}/pay
+      - name: Pay (State read again, simulated, then sent)
+        env:
+          CLUSTER: ${{ needs.compute.outputs.cluster }}
+          DAY: ${{ needs.compute.outputs.day }}
+          BATON_RESULT_KEY: ${{ secrets.BATON_RESULT_KEY_DEVNET }}
+        run: |
+          set -euo pipefail
+          if [ -z "$BATON_RESULT_KEY" ]; then
+            echo "::error::the repository secret BATON_RESULT_KEY_DEVNET is not set"
+            exit 1
+          fi
+          umask 077
+          key="$RUNNER_TEMP/result-key"
+          trap 'rm -f "$key"' EXIT
+          printf '%s' "$BATON_RESULT_KEY" > "$key"
+          unset BATON_RESULT_KEY
+          bun scripts/chain/pay.ts --cluster "$CLUSTER" --day "$DAY" --result "$RUNNER_TEMP/pay/result.json" --key "$key"

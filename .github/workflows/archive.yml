@@ -1,0 +1,162 @@
+# Archives the settled day under results/<network>/<day>.json, once, and keeps the scheduled
+# workflows of the repository alive. In a public repository GitHub disables them after 60 days
+# without activity (research/plan/launch.md §4). Whether a commit by the job token or an enable
+# call resets that timer is unknown, so both run every day (docs/architecture.md §7).
+# `settle` runs the verifier with read rights only. `commit` holds contents: write, with no
+# checkout and no repository code. `keepalive` holds actions: write and never touches a workflow
+# disabled by hand.
+name: archive
+
+on:
+  schedule:
+    - cron: "53 2 * * *"
+    - cron: "27 6 * * *"
+    - cron: "13 12 * * *"
+  workflow_dispatch:
+    inputs:
+      day:
+        description: "Day number (UTC days since 1970-01-01). Empty: the day whose payout window is open."
+        required: false
+        default: ""
+      network:
+        description: "Arweave network of the runs"
+        type: choice
+        options: [devnet, mainnet]
+        default: devnet
+
+permissions: {}
+
+concurrency:
+  group: archive-${{ inputs.network || 'scheduled' }}-${{ inputs.day || 'latest' }}
+  cancel-in-progress: false
+
+jobs:
+  settle:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    outputs:
+      network: ${{ steps.pick.outputs.network }}
+      day: ${{ steps.pick.outputs.day }}
+      status: ${{ steps.decide.outputs.status }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-bun
+      - name: Pick the network and the day
+        id: pick
+        env:
+          INPUT_NETWORK: ${{ inputs.network }}
+          INPUT_DAY: ${{ inputs.day }}
+          DEFAULT_NETWORK: ${{ vars.BATON_CLUSTER }}
+        run: |
+          set -euo pipefail
+          network="${INPUT_NETWORK:-${DEFAULT_NETWORK:-devnet}}"
+          case "$network" in
+            devnet|mainnet) ;;
+            *) echo "::error::unknown network"; exit 1 ;;
+          esac
+          day="$(bun scripts/chain/day.ts payable --day "$INPUT_DAY")"
+          { echo "network=$network"; echo "day=$day"; } >> "$GITHUB_OUTPUT"
+      - name: Settle the day from Arweave
+        env:
+          NETWORK: ${{ steps.pick.outputs.network }}
+          DAY: ${{ steps.pick.outputs.day }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/archive"
+          code=0
+          bun packages/verifier/src/cli.ts --arweave "$NETWORK" --day "$DAY" > "$RUNNER_TEMP/archive/result.json" || code=$?
+          if [ "$code" -ge 2 ]; then
+            echo "::error::the verifier stopped with exit $code"
+            exit "$code"
+          fi
+      - name: Archive a day listed to the end, and only once
+        id: decide
+        env:
+          NETWORK: ${{ steps.pick.outputs.network }}
+          DAY: ${{ steps.pick.outputs.day }}
+        run: |
+          set -euo pipefail
+          status=archive
+          if [ -e "results/$NETWORK/$DAY.json" ]; then
+            echo "results/$NETWORK/$DAY.json is already archived"
+            status=skip
+          elif [ "$(jq -r '.source.complete' "$RUNNER_TEMP/archive/result.json")" != true ]; then
+            echo "::warning::the gateways did not list day $DAY to the end: nothing archived yet"
+            status=skip
+          fi
+          echo "status=$status" >> "$GITHUB_OUTPUT"
+      - if: steps.decide.outputs.status == 'archive'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: archive-input
+          path: ${{ runner.temp }}/archive/result.json
+          if-no-files-found: error
+          retention-days: 7
+
+  commit:
+    needs: settle
+    if: needs.settle.outputs.status == 'archive'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: archive-input
+          path: ${{ runner.temp }}/archive
+      - name: Commit the report through the contents API
+        id: commit
+        env:
+          NETWORK: ${{ needs.settle.outputs.network }}
+          DAY: ${{ needs.settle.outputs.day }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          case "$NETWORK" in
+            devnet|mainnet) ;;
+            *) echo "::error::unknown network"; exit 1 ;;
+          esac
+          case "$DAY" in
+            ''|*[!0-9]*) echo "::error::invalid day"; exit 1 ;;
+          esac
+          report="$RUNNER_TEMP/archive/result.json"
+          if ! jq -e --arg network "$NETWORK" --argjson day "$DAY" '.network == $network and .day == $day' "$report" > /dev/null; then
+            echo "::error::the report is not the one of $NETWORK day $DAY"
+            exit 1
+          fi
+          body="$RUNNER_TEMP/archive/body.json"
+          jq -n --arg message "chore: archive $NETWORK day $DAY" --rawfile content "$report" \
+            '{message: $message, content: ($content | @base64)}' > "$body"
+          gh api -X PUT "repos/$GITHUB_REPOSITORY/contents/results/$NETWORK/$DAY.json" --input "$body" --jq .commit.sha
+
+  keepalive:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Re-enable the scheduled workflows, except one disabled by hand
+        id: enable
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          failed=0
+          for workflow in archive.yml pay.yml verify.yml watch.yml; do
+            if ! state="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$workflow" --jq .state)"; then
+              echo "::error::$workflow: state unreadable"
+              failed=1
+              continue
+            fi
+            case "$state" in
+              active|disabled_inactivity) gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/$workflow/enable" ;;
+              disabled_manually) echo "::warning::$workflow was disabled by hand: left as it is" ;;
+              *) echo "::error::$workflow is in state $state"; failed=1 ;;
+            esac
+          done
+          exit "$failed"

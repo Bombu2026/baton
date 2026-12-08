@@ -1,0 +1,494 @@
+{
+  "collected_at": "2026-12-07",
+  "site": "https://www.baton.meme",
+  "count": 51,
+  "total_bytes": 44789280,
+  "files": [
+    {
+      "file": "art/baton-court.jpg",
+      "source_url": "https://www.baton.meme/assets/baton-court.jpg",
+      "bytes": 160770,
+      "sha256": "354e194b4a10d606a1c9d45de6822c1056e4706cf07a3e31604bc26dcac94293",
+      "width": 1280,
+      "height": 714,
+      "description": "Baton debout dans un tribunal boisé, bâton en main, face à des bancs remplis de pilules pump vertes et blanches souriantes."
+    },
+    {
+      "file": "art/baton-dojo.jpg",
+      "source_url": "https://www.baton.meme/assets/baton-dojo.jpg",
+      "bytes": 103459,
+      "sha256": "812c71db46f7df46857be3bf7303e7e8ca998df51580cb5b624f6043773895a6",
+      "width": 1280,
+      "height": 714,
+      "description": "Baton debout dans un dojo éclairé en vert, kakemonos calligraphiés, mannequin de bois et mannequins de frappe."
+    },
+    {
+      "file": "art/baton-racing.jpg",
+      "source_url": "https://www.baton.meme/assets/baton-racing.jpg",
+      "bytes": 142023,
+      "sha256": "8180bf664b8992f53ef0fabc154593acdaff7748ff991c535f8d194269756a3f",
+      "width": 1280,
+      "height": 714,
+      "description": "Baton casqué et lunettes d'aviateur au volant d'une monoplace verte vintage, tribunes pleines de pilules qui agitent des drapeaux verts."
+    },
+    {
+      "file": "art/baton-vault.jpg",
+      "source_url": "https://www.baton.meme/assets/baton-vault.jpg",
+      "bytes": 125934,
+      "sha256": "4deb9ce7dd887bbf66041477953d1cc4dc5483d320fb597b8bda976c37f04db1",
+      "width": 1280,
+      "height": 714,
+      "description": "Baton guichetier (badge TELLER) derrière le comptoir d'une banque, coffre-fort rond derrière lui, piles de jetons verts à logo pilule et file de pilules clientes."
+    },
+    {
+      "file": "art/headquarters-team.jpg",
+      "source_url": "https://www.baton.meme/assets/headquarters-team.jpg",
+      "bytes": 9096184,
+      "sha256": "649177ee23aee32acc4a67f5f38389e53341d3c6181e3959fdff6742dd8eb6a8",
+      "width": 5504,
+      "height": 3072,
+      "description": "Image hero : Baton (shiba avec son bâton tonfa blanc et vert) devant le siège néoclassique blanc et vert « BATON CORPORATION », entouré de Tung Tung Sahur, Chillhouse, d'une pilule verte (Cupsey selon l'alt) et du Troll en costume."
+    },
+    {
+      "file": "art/sapijiju-profile.png",
+      "source_url": "https://www.baton.meme/assets/sapijiju-profile.png",
+      "bytes": 13649,
+      "sha256": "ae2da18b65d188ee0aec56cc5614fb305a97e203066d259a06547bf8663d6b93",
+      "width": 241,
+      "height": 91,
+      "description": "Capture d'en-tête de profil X : avatar, nom « Sapijiju » certifié, badge pilule pump, handle @sapijiju, fond noir."
+    },
+    {
+      "file": "community-pfps/8upDpZ9d.png",
+      "source_url": "https://www.baton.meme/memes (data URI base64 embarquée) ; servi aussi par https://www.baton.meme/api/pfps/8upDpZ9d/image ; page https://www.baton.meme/p/8upDpZ9d",
+      "bytes": 1021998,
+      "sha256": "07a349cbcae49a41934b7c301deca2bd222e58dbd274b2639d7df628e8a1fff7",
+      "width": 1110,
+      "height": 1110,
+      "note": "Contenu généré par la communauté via le générateur de PFP, visible sur /memes au moment de la collecte.",
+      "description": "PFP communauté « BATON / AFFILIATION » : Baton en haut-de-forme et pull rouge devant un ordinateur, double cadre noir et vert."
+    },
+    {
+      "file": "community-pfps/Aub_53b_.png",
+      "source_url": "https://www.baton.meme/memes (data URI base64 embarquée) ; servi aussi par https://www.baton.meme/api/pfps/Aub_53b_/image ; page https://www.baton.meme/p/Aub_53b_",
+      "bytes": 166025,
+      "sha256": "5e68ce4682e2e7d9d45f01a3672035a95d543c4f8a11c581fa145825ce01d68f",
+      "width": 500,
+      "height": 500,
+      "note": "Contenu généré par la communauté via le générateur de PFP, visible sur /memes au moment de la collecte.",
+      "description": "PFP communauté sans texte : Baton sur fond vert #5aea98."
+    },
+    {
+      "file": "community-pfps/Fc7THLgl.png",
+      "source_url": "https://www.baton.meme/memes (data URI base64 embarquée) ; servi aussi par https://www.baton.meme/api/pfps/Fc7THLgl/image ; page https://www.baton.meme/p/Fc7THLgl",
+      "bytes": 164687,
+      "sha256": "b63a4a1f9311e102d00b203fd9fa0d34362db9b7f2207ddd8aa735dbe69df7dc",
+      "width": 500,
+      "height": 500,
+      "note": "Contenu généré par la communauté via le générateur de PFP, visible sur /memes au moment de la collecte.",
+      "description": "PFP communauté par défaut « BATON / GANG » sur fond vert #5aea98."
+    },
+    {
+      "file": "community-pfps/FxgTXPXu.png",
+      "source_url": "https://www.baton.meme/memes (data URI base64 embarquée) ; servi aussi par https://www.baton.meme/api/pfps/FxgTXPXu/image ; page https://www.baton.meme/p/FxgTXPXu",
+      "bytes": 163588,
+      "sha256": "68b65137fd3eef155fc444b9cb5082ea9de57e6ebb60300fdea0b3f7168e0a29",
+      "width": 500,
+      "height": 500,
+      "note": "Contenu généré par la communauté via le générateur de PFP, visible sur /memes au moment de la collecte.",
+      "description": "PFP communauté par défaut « BATON / GANG » sur fond vert #5aea98."
+    },
+    {
+      "file": "community-pfps/Koz0-zjr.png",
+      "source_url": "https://www.baton.meme/memes (data URI base64 embarquée) ; servi aussi par https://www.baton.meme/api/pfps/Koz0-zjr/image ; page https://www.baton.meme/p/Koz0-zjr",
+      "bytes": 169094,
+      "sha256": "c52eb08b84196cdd85244e54da0696462d0d09848626c96742cf4903afcba8e0",
+      "width": 500,
+      "height": 500,
+      "note": "Contenu généré par la communauté via le générateur de PFP, visible sur /memes au moment de la collecte.",
+      "description": "PFP communauté par défaut « BATON / GANG » sur fond vert #5aea98."
+    },
+    {
+      "file": "community-pfps/KrNwgOi_.png",
+      "source_url": "https://www.baton.meme/memes (data URI base64 embarquée) ; servi aussi par https://www.baton.meme/api/pfps/KrNwgOi_/image ; page https://www.baton.meme/p/KrNwgOi_",
+      "bytes": 173292,
+      "sha256": "20dcf8710493f8bc8ffc238ab848cd0493c652db8fc6fbaf0826592b2b587821",
+      "width": 500,
+      "height": 500,
+      "note": "Contenu généré par la communauté via le générateur de PFP, visible sur /memes au moment de la collecte.",
+      "description": "PFP communauté par défaut « BATON / GANG » sur fond vert #5aea98."
+    },
+    {
+      "file": "community-pfps/L0riJ6oD.png",
+      "source_url": "https://www.baton.meme/memes (data URI base64 embarquée) ; servi aussi par https://www.baton.meme/api/pfps/L0riJ6oD/image ; page https://www.baton.meme/p/L0riJ6oD",
+      "bytes": 1028067,
+      "sha256": "0e642a55abc0f2f5ed00d2ef585255e5e66b176cc0d9d8dfaf6af7459dfeea28",
+      "width": 1088,
+      "height": 1088,
+      "note": "Contenu généré par la communauté via le générateur de PFP, visible sur /memes au moment de la collecte.",
+      "description": "PFP communauté « BATON / AFFILIATION » : variante du précédent (haut-de-forme, pull rouge, ordinateur)."
+    },
+    {
+      "file": "community-pfps/LASdycfR.png",
+      "source_url": "https://www.baton.meme/memes (data URI base64 embarquée) ; servi aussi par https://www.baton.meme/api/pfps/LASdycfR/image ; page https://www.baton.meme/p/LASdycfR",
+      "bytes": 448478,
+      "sha256": "c3068f36117c0e102d67b6e9d467f102829964ac3da9a3e0109afcb88a11d4e0",
+      "width": 768,
+      "height": 1024,
+      "note": "Contenu généré par la communauté via le générateur de PFP, visible sur /memes au moment de la collecte.",
+      "description": "PFP communauté en mode Upload « GAME / OVER TIME » : perruche jaune sur une main avec le tonfa superposé, cadre noir."
+    },
+    {
+      "file": "community-pfps/PD27ALal.png",
+      "source_url": "https://www.baton.meme/memes (data URI base64 embarquée) ; servi aussi par https://www.baton.meme/api/pfps/PD27ALal/image ; page https://www.baton.meme/p/PD27ALal",
+      "bytes": 176761,
+      "sha256": "28c1e79ddf1d4e2f45fc9848fc70fdabf5a9fa628c1dcff585a114a659aa2a27",
+      "width": 500,
+      "height": 500,
+      "note": "Contenu généré par la communauté via le générateur de PFP, visible sur /memes au moment de la collecte.",
+      "description": "PFP communauté « HUESOSINA / GANG » : Baton sur fond noir."
+    },
+    {
+      "file": "community-pfps/QmpFSwdu.png",
+      "source_url": "https://www.baton.meme/memes (data URI base64 embarquée) ; servi aussi par https://www.baton.meme/api/pfps/QmpFSwdu/image ; page https://www.baton.meme/p/QmpFSwdu",
+      "bytes": 162700,
+      "sha256": "62d30a11358f50d8c592bdab997336b6cfbf34a0a1aa5d7be54f2568ae2d6b67",
+      "width": 500,
+      "height": 500,
+      "note": "Contenu généré par la communauté via le générateur de PFP, visible sur /memes au moment de la collecte.",
+      "description": "PFP communauté par défaut : Baton sur fond vert #5aea98, légendes « BATON » / « GANG » en blanc contour noir."
+    },
+    {
+      "file": "community-pfps/RXHQT9cu.png",
+      "source_url": "https://www.baton.meme/memes (data URI base64 embarquée) ; servi aussi par https://www.baton.meme/api/pfps/RXHQT9cu/image ; page https://www.baton.meme/p/RXHQT9cu",
+      "bytes": 173371,
+      "sha256": "36d925a7b25afd62cc72ee99ec90406413b94e1d44d5f76d3012382754e50165",
+      "width": 500,
+      "height": 500,
+      "note": "Contenu généré par la communauté via le générateur de PFP, visible sur /memes au moment de la collecte.",
+      "description": "PFP communauté par défaut « BATON / GANG » sur fond vert #5aea98."
+    },
+    {
+      "file": "community-pfps/WfFfS4Iw.png",
+      "source_url": "https://www.baton.meme/memes (data URI base64 embarquée) ; servi aussi par https://www.baton.meme/api/pfps/WfFfS4Iw/image ; page https://www.baton.meme/p/WfFfS4Iw",
+      "bytes": 890800,
+      "sha256": "770cd234be31daad562469516abb31565a85a38526019e125831c606bfba2614",
+      "width": 1024,
+      "height": 1024,
+      "note": "Contenu généré par la communauté via le générateur de PFP, visible sur /memes au moment de la collecte.",
+      "description": "PFP communauté « JUST BATON / GANG » : Baton à lunettes noires, chemise blanche et cravate bleue, fond gris-bleu."
+    },
+    {
+      "file": "community-pfps/YgkWqBDI.png",
+      "source_url": "https://www.baton.meme/memes (data URI base64 embarquée) ; servi aussi par https://www.baton.meme/api/pfps/YgkWqBDI/image ; page https://www.baton.meme/p/YgkWqBDI",
+      "bytes": 164679,
+      "sha256": "7a1854ec233514b011bf85cd4c4167295029904df2b810a64a65bbea8c01d8f8",
+      "width": 500,
+      "height": 500,
+      "note": "Contenu généré par la communauté via le générateur de PFP, visible sur /memes au moment de la collecte.",
+      "description": "PFP communauté par défaut « BATON / GANG » sur fond vert #5aea98."
+    },
+    {
+      "file": "community-pfps/aWzEy7_x.png",
+      "source_url": "https://www.baton.meme/memes (data URI base64 embarquée) ; servi aussi par https://www.baton.meme/api/pfps/aWzEy7_x/image ; page https://www.baton.meme/p/aWzEy7_x",
+      "bytes": 696552,
+      "sha256": "7ffa67c369f4a895e3ac122cdbb9882ea28d775219bcfb2a3cf23d088ece3968",
+      "width": 1024,
+      "height": 1024,
+      "duplicates_not_saved": [
+        "5strpdl-",
+        "RdLzOmss"
+      ],
+      "note": "Contenu généré par la communauté via le générateur de PFP, visible sur /memes au moment de la collecte.",
+      "description": "PFP communauté « GAME / OVER TIME » : Baton à lunettes de soleil noires sur fond gris-bleu, cadre noir."
+    },
+    {
+      "file": "community-pfps/cICnebFt.png",
+      "source_url": "https://www.baton.meme/memes (data URI base64 embarquée) ; servi aussi par https://www.baton.meme/api/pfps/cICnebFt/image ; page https://www.baton.meme/p/cICnebFt",
+      "bytes": 167936,
+      "sha256": "5e0abda09fe43489d86ba765e58419c73b2b71be7796c6e914ae358ede8ac4b2",
+      "width": 500,
+      "height": 500,
+      "note": "Contenu généré par la communauté via le générateur de PFP, visible sur /memes au moment de la collecte.",
+      "description": "PFP communauté par défaut « BATON / GANG » sur fond vert #5aea98."
+    },
+    {
+      "file": "community-pfps/kJwlOMVe.png",
+      "source_url": "https://www.baton.meme/memes (data URI base64 embarquée) ; servi aussi par https://www.baton.meme/api/pfps/kJwlOMVe/image ; page https://www.baton.meme/p/kJwlOMVe",
+      "bytes": 185,
+      "sha256": "8afca44413bf28337340949a3a7f0bbbb03f53e88b822408bc6700b179a605e0",
+      "width": 64,
+      "height": 64,
+      "duplicates_not_saved": [
+        "avs6u9Xw"
+      ],
+      "note": "Contenu généré par la communauté via le générateur de PFP, visible sur /memes au moment de la collecte.",
+      "description": "Carré uni vert foncé #147850 de 64x64 sans motif ; entrée dont le nom contient une tentative d'injection HTML."
+    },
+    {
+      "file": "community-pfps/kO0vzj7A.png",
+      "source_url": "https://www.baton.meme/memes (data URI base64 embarquée) ; servi aussi par https://www.baton.meme/api/pfps/kO0vzj7A/image ; page https://www.baton.meme/p/kO0vzj7A",
+      "bytes": 866690,
+      "sha256": "2ffa77221c893081c9c6793b985623408dfc83368df689dbefee53f09bf52ce8",
+      "width": 1024,
+      "height": 1024,
+      "note": "Contenu généré par la communauté via le générateur de PFP, visible sur /memes au moment de la collecte.",
+      "description": "PFP communauté sans texte : Baton en chapeau de cow-boy et blouson de cuir marron, fond gris-bleu (accessoires IA)."
+    },
+    {
+      "file": "community-pfps/lPFGkyU-.png",
+      "source_url": "https://www.baton.meme/memes (data URI base64 embarquée) ; servi aussi par https://www.baton.meme/api/pfps/lPFGkyU-/image ; page https://www.baton.meme/p/lPFGkyU-",
+      "bytes": 176896,
+      "sha256": "dab72985205e86d591bc4420e2969fa6d851ee264a4813f8a9ed3681d0996559",
+      "width": 500,
+      "height": 500,
+      "note": "Contenu généré par la communauté via le générateur de PFP, visible sur /memes au moment de la collecte.",
+      "description": "PFP communauté par défaut « BATON / GANG » sur fond vert #5aea98."
+    },
+    {
+      "file": "community-pfps/zLEtoPpU.png",
+      "source_url": "https://www.baton.meme/memes (data URI base64 embarquée) ; servi aussi par https://www.baton.meme/api/pfps/zLEtoPpU/image ; page https://www.baton.meme/p/zLEtoPpU",
+      "bytes": 905755,
+      "sha256": "bdf11a2b05e39e71e3f54d624a0f62f303c73c646d12b70d45d005298f32a550",
+      "width": 1024,
+      "height": 1024,
+      "note": "Contenu généré par la communauté via le générateur de PFP, visible sur /memes au moment de la collecte.",
+      "description": "PFP communauté « BATON FISHING / GANG » : Baton tient une canne à pêche, fond gris-bleu, cadre noir."
+    },
+    {
+      "file": "community-pfps/zZAOrEpb.png",
+      "source_url": "https://www.baton.meme/memes (data URI base64 embarquée) ; servi aussi par https://www.baton.meme/api/pfps/zZAOrEpb/image ; page https://www.baton.meme/p/zZAOrEpb",
+      "bytes": 1655942,
+      "sha256": "3c78b22f27340e9bf1645c5740e3a8b168ac72fa536d0f20908a63280a133837",
+      "width": 1024,
+      "height": 1024,
+      "duplicates_not_saved": [
+        "9Z84CXqK"
+      ],
+      "note": "Contenu généré par la communauté via le générateur de PFP, visible sur /memes au moment de la collecte.",
+      "description": "PFP communauté « WEN / LAMBO » : Baton couronné et couvert de bijoux d'or, fond gris-bleu (retouche IA)."
+    },
+    {
+      "file": "fonts/58c4895d0a0ef7cc-s.00u3xrku2lqty.woff2",
+      "source_url": "https://www.baton.meme/_next/static/immutable/media/58c4895d0a0ef7cc-s.00u3xrku2lqty.woff2",
+      "bytes": 9360,
+      "sha256": "40af11327fe5308166c6cb5787808b042db6da889abf602f0a4876c49675d87e",
+      "description": "Police auto-hébergée : Manrope variable 200-800, sous-ensemble grec."
+    },
+    {
+      "file": "fonts/5c285b27cdda1fe8-s.p.0lsanbtneewqp.woff2",
+      "source_url": "https://www.baton.meme/_next/static/immutable/media/5c285b27cdda1fe8-s.p.0lsanbtneewqp.woff2",
+      "bytes": 36980,
+      "sha256": "468d56b6b25b05b70190b6c233d773f6f1770e8579827ce022a57f03fa8002fb",
+      "description": "Police auto-hébergée : DM Sans variable 100-1000, sous-ensemble latin (préchargé)."
+    },
+    {
+      "file": "fonts/6ab0db14f70d8ed6-s.2ttjmmx-9gnz1.woff2",
+      "source_url": "https://www.baton.meme/_next/static/immutable/media/6ab0db14f70d8ed6-s.2ttjmmx-9gnz1.woff2",
+      "bytes": 15240,
+      "sha256": "ce093b341d9c10658ee1eaa85c5f8042ff3307bc6ccfc5f405616eb437f0009e",
+      "description": "Police auto-hébergée : Manrope variable 200-800, sous-ensemble latin étendu."
+    },
+    {
+      "file": "fonts/a342834df7752944-s.1ypl14jhz9yyw.woff2",
+      "source_url": "https://www.baton.meme/_next/static/immutable/media/a342834df7752944-s.1ypl14jhz9yyw.woff2",
+      "bytes": 2592,
+      "sha256": "e8c0b39992f06b3dc9a9834494088014859f363bf6ca8792b6bb07e17c7965f3",
+      "description": "Police auto-hébergée : Manrope variable 200-800, sous-ensemble cyrillique étendu."
+    },
+    {
+      "file": "fonts/a343f882a40d2cc9-s.p.3259ncl47-hqj.woff2",
+      "source_url": "https://www.baton.meme/_next/static/immutable/media/a343f882a40d2cc9-s.p.3259ncl47-hqj.woff2",
+      "bytes": 24576,
+      "sha256": "e310b55a7fd9677f5e3555e6c6c4d064fa1f1d24393f0ddbe217cea12a8c432f",
+      "description": "Police auto-hébergée : Manrope variable 200-800, sous-ensemble latin (préchargé)."
+    },
+    {
+      "file": "fonts/bfc7db5c00d21bc5-s.2vepgg3wcdr2q.woff2",
+      "source_url": "https://www.baton.meme/_next/static/immutable/media/bfc7db5c00d21bc5-s.2vepgg3wcdr2q.woff2",
+      "bytes": 8492,
+      "sha256": "bab757f8a0a1bc04055ee98cb5777f3254aab11f6d222366e1f40a36f390506a",
+      "description": "Police auto-hébergée : Manrope variable 200-800, sous-ensemble vietnamien."
+    },
+    {
+      "file": "fonts/c3cb240f9c892514-s.270md_-rr62el.woff2",
+      "source_url": "https://www.baton.meme/_next/static/immutable/media/c3cb240f9c892514-s.270md_-rr62el.woff2",
+      "bytes": 18192,
+      "sha256": "219b02c7d8884817d3d6ad4c8771f2c000ce4c5669a67ef4e2e5617ffa25c4cc",
+      "description": "Police auto-hébergée : DM Sans variable 100-1000, sous-ensemble latin étendu."
+    },
+    {
+      "file": "fonts/d3fe2f289711ac3f-s.2g9li78_0_it5.woff2",
+      "source_url": "https://www.baton.meme/_next/static/immutable/media/d3fe2f289711ac3f-s.2g9li78_0_it5.woff2",
+      "bytes": 14544,
+      "sha256": "95a493061fe0a8d0d027c2892747134ba747141112d3be4d5022e70ab7d3a1a6",
+      "description": "Police auto-hébergée : Manrope variable 200-800, sous-ensemble cyrillique."
+    },
+    {
+      "file": "icons/apple-icon.png",
+      "source_url": "https://www.baton.meme/apple-icon.png",
+      "bytes": 23215,
+      "sha256": "0dfb6b6f42088ab9d08f61c6264ac34f4cc02df93808fc35b4e39fe701ad955b",
+      "width": 180,
+      "height": 180,
+      "description": "Apple touch icon 180x180 : le shiba Baton sur fond noir."
+    },
+    {
+      "file": "icons/favicon.ico",
+      "source_url": "https://www.baton.meme/favicon.ico?favicon.40-5xw7ly-qny.ico",
+      "bytes": 11712,
+      "sha256": "777f02331672ad8c9214bff4c329a4239543bc22b0f87176ab3814f18376401a",
+      "width": 64,
+      "height": 64,
+      "description": "Favicon ICO multi-tailles (16, 32, 48 et 64 px) : le shiba Baton avec son tonfa sur fond transparent."
+    },
+    {
+      "file": "icons/icon.png",
+      "source_url": "https://www.baton.meme/icon.png",
+      "bytes": 220810,
+      "sha256": "47c895131a9015b92c523d0ab8424973f4122f7fbbfa6c614302a4d9be60811d",
+      "width": 512,
+      "height": 512,
+      "description": "Icône PWA 512x512 : le shiba Baton avec son tonfa, fond transparent."
+    },
+    {
+      "file": "icons/pump.png",
+      "source_url": "https://www.baton.meme/images/icons/pump.png",
+      "bytes": 18857,
+      "sha256": "7cbf1d03d642a32dacb47d510c2de7d031a0e4f9c72b2e1dc600dc9040f35f46",
+      "width": 389,
+      "height": 389,
+      "description": "Logo pilule pump.fun : gélule moitié verte moitié blanche, contour vert très foncé, style flat cartoon ; logo de nav et favicon secondaire."
+    },
+    {
+      "file": "images/baton-dog.png",
+      "source_url": "https://www.baton.meme/images/baton-dog.png",
+      "bytes": 62353,
+      "sha256": "05a6e2807d8f5347e6ac253002d6924a02e57067dc9b33aa84682c6f32689e30",
+      "width": 500,
+      "height": 500,
+      "description": "Mascotte détourée : shiba inu chiot debout qui serre un tonfa blanc à poignée verte ; image de base du générateur de PFP."
+    },
+    {
+      "file": "images/baton_wifout_bg.png",
+      "source_url": "https://www.baton.meme/images/baton_wifout_bg.png",
+      "bytes": 59318,
+      "sha256": "c959533f85c04a18aa404b0220a4bb34159a5825cfd9c94d950ccdc8894e29d9",
+      "width": 500,
+      "height": 500,
+      "description": "Le bâton seul détouré : tonfa à fût blanc et manche/poignée latérale vert menthe ; calque superposable en mode Upload PFP."
+    },
+    {
+      "file": "legacy/baton-crown.png",
+      "source_url": "https://www.baton.meme/images/baton-crown.png",
+      "bytes": 2082408,
+      "sha256": "46f2e01b24a198923ac91f46999c9a5febd49f8d9671f4774ae9724f1c4d24af",
+      "width": 1254,
+      "height": 1254,
+      "note": "Plus référencé par le site actuel ; toujours servi par le domaine ; utilisé par la version du 2026-09-20 (archive Wayback).",
+      "description": "Ancienne version du site : un shiba au bonnet rose tricoté (dogwifhat / WIF) pose une couronne sur la tête de Baton, qui tient son tonfa."
+    },
+    {
+      "file": "legacy/baton-icon.png",
+      "source_url": "https://www.baton.meme/images/baton-icon.png",
+      "bytes": 112153,
+      "sha256": "c96673f3bf019b754fc7d5612a83df5b5fc47b9f7fd13a932efaddbdada7269d",
+      "width": 500,
+      "height": 500,
+      "note": "Plus référencé par le site actuel ; toujours servi par le domaine ; utilisé par la version du 2026-09-20 (archive Wayback).",
+      "description": "Ancienne icône du token : photo de Baton avec son tonfa sur fond mur crème (non détourée)."
+    },
+    {
+      "file": "legacy/bonk.png",
+      "source_url": "https://www.baton.meme/images/bonk.png",
+      "bytes": 65174,
+      "sha256": "dbb19b4d294564769c9ac2d73de6127e505be78bb8d59085e114b2540da8e17f",
+      "width": 750,
+      "height": 500,
+      "note": "Plus référencé par le site actuel ; toujours servi par le domaine ; utilisé par la version du 2026-09-20 (archive Wayback).",
+      "description": "Ancien mème « *BONK* » : Baton frappe avec son tonfa un chat triste (mème crying cat), texte vert menthe."
+    },
+    {
+      "file": "legacy/icon-dex.png",
+      "source_url": "https://www.baton.meme/images/icons/dex.png",
+      "bytes": 7193,
+      "sha256": "035f11e1f5d2ef8bd194fa34cb24e7cf89f7fb0e7310b243091a905b67274545",
+      "width": 512,
+      "height": 512,
+      "note": "Plus référencé par le site actuel ; toujours servi par le domaine ; utilisé par la version du 2026-09-20 (archive Wayback).",
+      "description": "Ancienne icône DexScreener : tête de rapace blanche stylisée sur fond noir."
+    },
+    {
+      "file": "legacy/icon-x.jpg",
+      "source_url": "https://www.baton.meme/images/icons/x.jpg",
+      "bytes": 17824,
+      "sha256": "e601f8dd80df6e6a01081182097230fb00a5ecf79ac1b8e3097888bdf006795a",
+      "width": 1080,
+      "height": 1080,
+      "note": "Plus référencé par le site actuel ; toujours servi par le domaine ; utilisé par la version du 2026-09-20 (archive Wayback).",
+      "description": "Ancienne icône X : logo X blanc sur fond noir."
+    },
+    {
+      "file": "social/opengraph-image.png",
+      "source_url": "https://www.baton.meme/opengraph-image.png?opengraph-image.41bmwcwz9oide.png",
+      "bytes": 109996,
+      "sha256": "3516b280f5ecb2247e668c132bdf9597d1190bc1c83c9ea7b8dffac82b924e44",
+      "width": 1200,
+      "height": 630,
+      "description": "Image OG 1200x630 : fond quasi noir, Baton centré, « $BATON » en gros vert menthe et « Create & share your PFP » en gris (la balise og pointe à tort vers localhost:3000)."
+    },
+    {
+      "file": "svg/icon-copy-link.svg",
+      "source_url": "https://www.baton.meme/p/QmpFSwdu (SVG inline)",
+      "bytes": 316,
+      "sha256": "4f4064db7b80890fc5cd1f924c3db47b3ec38ac7b9c763d6f02467efef53186f",
+      "width": 16,
+      "height": 16,
+      "description": "Icône SVG inline « Copy link » (deux rectangles superposés), trait 2 px, style Lucide."
+    },
+    {
+      "file": "svg/icon-download.svg",
+      "source_url": "https://www.baton.meme/p/QmpFSwdu (SVG inline)",
+      "bytes": 268,
+      "sha256": "41a0ec89b6ae2b18eccbdd6448179c72d6e9574aa5b8f92e4684284246bfe8c1",
+      "width": 16,
+      "height": 16,
+      "description": "Icône SVG inline « Download » (flèche vers un plateau), trait 2 px, style Lucide."
+    },
+    {
+      "file": "video/baton-entrance-4k-poster.jpg",
+      "source_url": "https://www.baton.meme/videos/baton-entrance-4k-poster.jpg",
+      "bytes": 133731,
+      "sha256": "65dc33224e45cca91f974d6dbfa81887c3ff37dc7ca0bced6939f94f60702d59",
+      "width": 2560,
+      "height": 1440,
+      "description": "Poster de la vidéo d'entrée : gros plan macro sur le fût blanc et le manche vert menthe du bâton, siège flou en arrière-plan."
+    },
+    {
+      "file": "video/baton-entrance-4k.mp4",
+      "source_url": "https://www.baton.meme/videos/baton-entrance-4k.mp4",
+      "bytes": 14885755,
+      "sha256": "ddc3fbe137b54b4d50511412983341bedb452c14da3fcf1cdedc4a2844d5e79d",
+      "width": 3840,
+      "height": 2160,
+      "duration_s": 8.0,
+      "codec": "h264",
+      "fps": 24,
+      "audio": false,
+      "description": "Vidéo d'intro muette 8 s, 3840x2160, 24 i/s, H.264 : le bâton géant tourne et se redresse devant le siège Baton Corporation sur une esplanade de marbre."
+    },
+    {
+      "file": "video/baton-entrance-4k.webm",
+      "source_url": "https://www.baton.meme/videos/baton-entrance-4k.webm",
+      "bytes": 7832706,
+      "sha256": "ac8cd022a3c52b91a5239d0b94b7b4c3109a349004a20a60df81af9dea15e445",
+      "width": 3840,
+      "height": 2160,
+      "duration_s": 8.0,
+      "codec": "vp9",
+      "fps": 24,
+      "audio": false,
+      "description": "Même vidéo d'intro en VP9 (8 s, 3840x2160, 24 i/s, sans piste audio)."
+    }
+  ]
+}

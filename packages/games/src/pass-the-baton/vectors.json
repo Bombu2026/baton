@@ -1,0 +1,49 @@
+{
+  "engine": "pass-the-baton@1",
+  "vectors": [
+    {
+      "name": "perfect",
+      "seed": "16cf45b4057093c108392cd37353a50b5af632ada717014b941eac92b7f74fd3",
+      "inputs": "twEB6AKABYcBAegCgAWZAQHoAoAFgQEB6AKABagBAegCgAVsAegCgAWcAQHoAoAFeAHoAoAFkAEB6AKABXIB6AKABa4BAegCgAWlAQHoAoAFsQEB6AKABasBAegCgAWEAQHoAoAFogEB6AKABYoBAegCgAVvAegCgAWNAQHoAoAFdQHoAoAFfgHoAoAFewHoAoAFlgEB6AKABZ8BAegCgAU",
+      "inputBytes": 161,
+      "events": 24,
+      "ticks": 3720,
+      "ticksRun": 3480,
+      "score": 2400,
+      "stateHash": "9fe9d30a9af21eb7a5b085a1941d4f397f9f93f3ad76a6bddb6d6ee2fc851812"
+    },
+    {
+      "name": "human-like",
+      "seed": "a54a89fd79a1412546ac9d4b0f574930616fb88f33c57b7aa64ef681c0d4c3fa",
+      "inputs": "ugEB6AKABaoBAegCgAWwAQHoAoAFigEB6AKABZ4BAegCgAVuAegCgAV_AegCgAWWAQHoAoAFoAEB6AKABW8B6AKABYwBAegCgAV8AegCgAWcAQHoAoAFgQEB6AKABZABAegCgAWmAQHoAoAFiQEB6AKABZABAegCgAV2AegCgAVyAegCgAWgAQHoAoAFmAEB6AKABbABAegCgAVtAegCgAU",
+      "inputBytes": 161,
+      "events": 24,
+      "ticks": 3720,
+      "ticksRun": 3479,
+      "score": 2015,
+      "stateHash": "527d0050778317c5b928342cb45572170d2dffc27482cfdea894ca85611e3af0"
+    },
+    {
+      "name": "sloppy",
+      "seed": "b7d65db40a7d99959cf0860efa083b663fd44700c276a7088c4105a1dc6da83d",
+      "inputs": "qQEB6AKABfwBAegCgAWKAQHoAoAFnQEB6AKABasBAegCgAWtAgHoAoAFmQEB6AKABXUB6AKABYsBAegCgAVrAegCgAWUAQHoAoAFqAEB6AKABXUB6AKABYIBAegCgAWPAQHoAoAFnQEB6AKABZMBAegCgAWqAQHoAoAFrQEB6AKABZQBAegCgAWAAQHoAoAFjgEB6AKABQ",
+      "inputBytes": 151,
+      "events": 22,
+      "ticks": 3720,
+      "ticksRun": 3499,
+      "score": 1619,
+      "stateHash": "f940a72ac169fb2c4118e21ecc699900cccb12285023c1793f8c4085a3128f8a"
+    },
+    {
+      "name": "idle",
+      "seed": "c515c9587da173f88939e0cc1a595d7cd6700f2ed0ee77590c446b9b706ec96e",
+      "inputs": "",
+      "inputBytes": 0,
+      "events": 0,
+      "ticks": 3720,
+      "ticksRun": 2700,
+      "score": 0,
+      "stateHash": "bb582b4405ce11735b7ea7f14332f08ad72c38ddb954eb897a8eeebfed5048d4"
+    }
+  ]
+}

@@ -1,0 +1,376 @@
+@layer components {
+  /* Game frame: the 360 x 640 portrait canvas, as large as the screen allows. Ring and hard
+     shadow sit outside the box, so the canvas covers the frame edge to edge. */
+  .stage-wrap {
+    width: var(--stage-w);
+    scroll-margin: 12px;
+  }
+  .stage {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 9 / 16;
+    container-type: inline-size;
+    overflow: hidden;
+    border-radius: var(--radius-panel);
+    background-color: var(--color-panel-deep);
+    box-shadow:
+      0 0 0 1px var(--color-line),
+      6px 8px 0 var(--color-memo-shadow);
+    color: var(--color-ink);
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  .stage-canvas {
+    position: absolute;
+    inset: 0;
+  }
+  .stage-canvas canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+  .stage.is-playing .stage-canvas canvas {
+    touch-action: none;
+  }
+  .stage-canvas canvas:focus-visible {
+    outline: 3px solid var(--color-mint);
+    outline-offset: -3px;
+  }
+  .stage :focus-visible {
+    outline-offset: 3px;
+  }
+
+  /* The layer over the canvas. A frame-wide button under its content takes the tap that starts
+     a run; the content lets taps through except on what it marks `data-keep`. */
+  .stage-layer {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    transition: opacity var(--duration-fade) var(--ease-out);
+  }
+  .stage-layer.is-visible {
+    opacity: 1;
+  }
+  .stage.is-playing .stage-layer {
+    display: none;
+  }
+  /* The last taps of a run must not land in the save field and open a keyboard. */
+  .stage.is-arming .stage-layer,
+  .stage.is-arming .stage-content * {
+    pointer-events: none !important;
+  }
+  .stage-hit {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    border: 0;
+    background: transparent;
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+  .stage-hit:focus-visible {
+    outline: 3px solid var(--color-mint);
+    outline-offset: -6px;
+    border-radius: var(--radius-panel);
+  }
+  .stage-content {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+  }
+  .stage-content [data-keep],
+  .stage-content a,
+  .stage-content button,
+  .stage-content input {
+    pointer-events: auto;
+  }
+  .stage-loading {
+    display: grid;
+    place-items: center;
+    height: 100%;
+    color: var(--color-muted);
+    font-size: var(--text-caption);
+  }
+  .stage-eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 0.75rem;
+    font-weight: 600;
+    line-height: 1.2;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: var(--color-label);
+  }
+
+  /* Ready: the game plays idle behind a shade, the way baton.meme's entrance shows its film
+     behind the "Pick up your Baton" pill. The games draw no prompt of their own on the site, so
+     the pill is the only invitation; the shade only darkens where the words sit. */
+  .stage.is-ready .stage-layer {
+    background:
+      radial-gradient(ellipse 92% 34% at 50% 49%, rgb(6 24 15 / 0.82), rgb(6 24 15 / 0.62) 55%, rgb(6 24 15 / 0) 100%),
+      linear-gradient(180deg, rgb(6 24 15 / 0.38), rgb(6 24 15 / 0.12) 30%, rgb(6 24 15 / 0.12) 70%, rgb(6 24 15 / 0.5));
+  }
+  .ready {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 6cqw;
+    height: 100%;
+    padding: 8cqw 6cqw;
+    text-align: center;
+  }
+  .ready-center {
+    display: grid;
+    justify-items: center;
+    gap: 4.4cqw;
+  }
+  .ready-title {
+    font-family: var(--font-display);
+    font-size: clamp(1.875rem, 13cqw, 3.5rem);
+    font-weight: 600;
+    line-height: 1.04;
+    letter-spacing: -0.05em;
+    color: var(--color-ink);
+    text-wrap: balance;
+  }
+  /* The entrance button of baton.meme: a mint pill, its light border and its soft glow. */
+  .entry-pill {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 24px;
+    margin-top: 2cqw;
+    padding: 19px 30px;
+    border: 1px solid #c5ffdc;
+    border-radius: 100px;
+    background-color: var(--color-mint);
+    color: #123b28;
+    font-size: clamp(1rem, 5.2cqw, 1.1875rem);
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    white-space: nowrap;
+    box-shadow: var(--shadow-entry);
+    transition:
+      transform var(--duration-hover) var(--ease-out),
+      background-color var(--duration-hover) var(--ease-out);
+  }
+  .entry-pill .btn-arrow {
+    font-weight: 400;
+  }
+  .tap-ring {
+    position: absolute;
+    inset: -1px;
+    border: 2px solid var(--color-mint);
+    border-radius: inherit;
+    animation: pulse 1.8s var(--ease-out) infinite;
+  }
+  @media (hover: hover) {
+    .stage.is-ready:hover .entry-pill {
+      transform: translateY(-3px);
+      background-color: var(--color-mint-bright);
+    }
+    .stage.is-ready:hover .entry-pill .btn-arrow {
+      transform: translate(2px, -2px);
+    }
+  }
+  .ready-hint {
+    font-size: var(--text-caption);
+    line-height: 1.4;
+    color: var(--color-label);
+  }
+  .ready .wallet-line {
+    position: absolute;
+    bottom: 5cqw;
+    left: 0;
+    right: 0;
+  }
+
+  /* The pointer decides the wording: "Tap" on touch screens, "Click or Space" elsewhere. */
+  .touch-only {
+    display: none;
+  }
+  @media (pointer: coarse) {
+    .touch-only {
+      display: inline;
+    }
+    .kbd-only {
+      display: none;
+    }
+  }
+
+  .wallet-line {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 0 8px;
+    font-size: var(--text-caption);
+    color: var(--color-muted);
+  }
+  .wallet-line code {
+    color: var(--color-label);
+    font-size: 0.875rem;
+  }
+  .wallet-check {
+    display: inline-grid;
+    place-items: center;
+    width: 20px;
+    height: 20px;
+    border-radius: var(--radius-full);
+    background-color: var(--color-mint);
+    color: var(--color-on-mint);
+  }
+  .wallet-check .icon {
+    width: 13px;
+    height: 13px;
+    stroke-width: 2.6;
+  }
+  .wallet-line .text-link {
+    padding: 4px 0;
+    font-size: var(--text-caption);
+  }
+
+  /* Result: the run's last frame stays behind a deep shade, the score in mint over it. */
+  .stage.is-result .stage-layer {
+    background: radial-gradient(at 50% 30%, rgb(37 81 57 / 0.78), rgb(9 26 19 / 0.93) 68%);
+    -webkit-backdrop-filter: blur(3px);
+    backdrop-filter: blur(3px);
+  }
+  .result {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3.6cqw;
+    height: 100%;
+    padding: 8cqw 6cqw;
+    text-align: center;
+  }
+  .result-score {
+    font-family: var(--font-display);
+    font-size: clamp(3.5rem, 30cqw, 7.5rem);
+    font-weight: 600;
+    line-height: 0.95;
+    letter-spacing: -0.05em;
+    color: var(--color-mint);
+    font-variant-numeric: tabular-nums;
+  }
+  /* The game's end card in one line: what the run did, under the score. */
+  .result-facts {
+    margin-top: -1.6cqw;
+    font-size: var(--text-caption);
+    line-height: 1.4;
+    color: var(--color-label);
+    font-variant-numeric: tabular-nums;
+    text-wrap: balance;
+  }
+  .result-rank {
+    font-family: var(--font-display);
+    font-size: clamp(1.125rem, 6cqw, 1.625rem);
+    font-weight: 500;
+    line-height: 1.2;
+    letter-spacing: -0.03em;
+    color: var(--color-ink);
+    text-wrap: balance;
+  }
+  .result-hint {
+    max-width: 34ch;
+    font-size: var(--text-caption);
+    line-height: 1.5;
+    color: var(--color-label);
+  }
+  .result-note {
+    max-width: 32ch;
+    font-size: var(--text-caption);
+    color: var(--color-error);
+  }
+  .again-hint {
+    margin-top: 2cqw;
+    font-size: var(--text-caption);
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    color: var(--color-label);
+  }
+
+  /* The save card: the field of the official PFP editor, its button inside the frame. */
+  .save-card {
+    width: 100%;
+    margin-top: 2cqw;
+    padding: 4.4cqw;
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-panel);
+    background-color: var(--color-panel);
+    text-align: left;
+    cursor: auto;
+  }
+  .field {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 9px;
+  }
+  .field-label {
+    font-size: var(--text-caption);
+    line-height: 1.35;
+    color: var(--color-label);
+  }
+  /* The official field rule (14.5 % white) measures 1.5:1. It rises to 40 % white: 3.7:1. */
+  .field-frame {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px;
+    border: 1px solid var(--color-line-control);
+    border-radius: var(--radius-field);
+    background-color: var(--color-field);
+    transition: border-color var(--duration-hover) var(--ease-out);
+  }
+  .field-frame:focus-within {
+    border-color: var(--color-mint);
+    outline: 2px solid var(--color-mint);
+    outline-offset: 2px;
+  }
+  .field-frame[data-invalid="true"] {
+    border-color: var(--color-error);
+  }
+  .field-input {
+    flex: 1;
+    width: 0;
+    min-width: 0;
+    min-height: 44px;
+    padding: 0 8px;
+    border: 0;
+    background-color: transparent;
+    color: var(--color-ink);
+    font-family: var(--font-mono);
+    font-size: 1rem;
+    font-weight: 500;
+    user-select: text;
+    -webkit-user-select: text;
+  }
+  .field-input:focus {
+    outline: none;
+  }
+  .field-input::placeholder {
+    color: var(--color-muted);
+    font-family: var(--font-sans);
+    font-weight: 400;
+    opacity: 1;
+  }
+  .field-error {
+    padding: 10px;
+    border: 1px solid var(--color-error-edge);
+    border-radius: var(--radius-field);
+    background-color: var(--color-error-wash);
+    color: var(--color-error);
+    font-size: var(--text-caption);
+    line-height: 1.6;
+  }
+  .btn-save {
+    flex: none;
+    gap: 14px;
+    min-height: 44px;
+    padding: 10px 16px;
+  }
+}

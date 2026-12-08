@@ -1,0 +1,187 @@
+@layer components {
+  /* The pot on the black memo card of baton.meme (.memo): 3 px corners, a fine rule, the hard
+     green shadow and a slight tilt. The amount is the largest figure on the page. */
+  .memo {
+    position: relative;
+    width: 100%;
+    padding: 20px 22px 24px;
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-print);
+    background-color: var(--color-memo);
+    box-shadow: var(--shadow-memo);
+  }
+  .memo-top {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    padding-bottom: 14px;
+    border-bottom: 1px solid rgb(255 255 255 / 0.15);
+    color: var(--color-memo-top);
+    font-size: 10px;
+    letter-spacing: 1.8px;
+    line-height: 1.6;
+    text-transform: uppercase;
+  }
+  .memo-title {
+    font-family: var(--font-sans);
+    font-size: inherit;
+    font-weight: 600;
+    color: var(--color-ink);
+  }
+  .pot-figure {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px 12px;
+    margin: 18px 0 16px;
+    font-family: var(--font-display);
+    font-size: clamp(2.75rem, 13vw, 3.5rem);
+    font-weight: 600;
+    line-height: 1;
+    letter-spacing: -0.048em;
+    font-variant-numeric: tabular-nums;
+  }
+  .pot-num {
+    color: var(--color-gold);
+  }
+  .pot-unit {
+    font-size: 0.4em;
+    letter-spacing: -0.02em;
+    color: var(--color-mint);
+  }
+  .pot-stale {
+    flex-basis: 100%;
+    font-family: var(--font-sans);
+    font-size: var(--text-caption);
+    font-weight: 400;
+    letter-spacing: 0;
+    color: var(--color-muted);
+  }
+  .pot-figure[aria-busy="true"] .pot-num {
+    opacity: 0.6;
+  }
+  .pot-clock {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 6px 16px;
+    padding: 14px 0;
+    border-top: 1px solid rgb(255 255 255 / 0.15);
+  }
+  .pot-clock-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+  }
+  .pot-clock-num {
+    font-family: var(--font-display);
+    font-size: clamp(1.75rem, 2.4vw, 2.25rem);
+    font-weight: 600;
+    line-height: 1;
+    letter-spacing: -0.03em;
+    color: var(--color-ink);
+    font-variant-numeric: tabular-nums;
+  }
+  .pot-send {
+    display: grid;
+    gap: 8px;
+    padding-top: 14px;
+    border-top: 1px solid rgb(255 255 255 / 0.15);
+  }
+  .send-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px 12px;
+  }
+  /* Off mainnet only. The error tones say "careful": these are test tokens, not the real $BATON. */
+  .network-badge {
+    padding: 1px 8px;
+    border: 1px solid var(--color-error-edge);
+    border-radius: var(--radius-field);
+    background-color: var(--color-error-wash);
+    color: var(--color-error);
+    font-size: var(--text-label);
+    font-weight: 600;
+    line-height: 1.6;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+  .send-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px 14px;
+  }
+  .send-address {
+    color: var(--color-label);
+    font-size: 1rem;
+  }
+  .send-address.is-expanded {
+    overflow-wrap: anywhere;
+  }
+  .send-soon {
+    color: var(--color-muted);
+    font-size: var(--text-caption);
+  }
+
+  /* Copy: the compact button. Gold for the pot address, outlined elsewhere. */
+  .copy-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    padding: 0 16px;
+    border: 0;
+    border-radius: var(--radius-button);
+    font: inherit;
+    font-size: 0.8125rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition:
+      transform var(--duration-hover) var(--ease-out),
+      background-color var(--duration-hover) var(--ease-out);
+  }
+  .copy-gold {
+    background-color: var(--color-gold);
+    color: var(--color-on-gold);
+  }
+  .copy-outline {
+    min-height: 36px;
+    padding: 0 12px;
+    background-color: transparent;
+    color: var(--color-ink);
+    box-shadow: inset 0 0 0 1px var(--color-line-button);
+  }
+  @media (hover: hover) {
+    .copy-btn:hover {
+      transform: translateY(-2px);
+    }
+    .copy-gold:hover {
+      background-color: var(--color-gold-bright);
+    }
+    .copy-outline:hover {
+      background-color: var(--color-hover-wash);
+    }
+  }
+
+  /* The vault print under the pot, tilted like the official meme prints. */
+  .print-hero img {
+    max-height: 30svh;
+    object-fit: cover;
+  }
+
+  @media (min-width: 68.75rem) {
+    .memo {
+      padding: 22px 26px 26px;
+      transform: rotate(-1.2deg);
+    }
+    .pot-figure {
+      font-size: clamp(3rem, 4.6vw, 4.5rem);
+    }
+  }
+}

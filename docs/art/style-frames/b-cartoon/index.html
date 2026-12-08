@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Helicopter Money, style frame B (cartoon)</title>
+<style>html,body{margin:0;background:#0a1c15}canvas{display:block;max-width:100vw;max-height:100vh;margin:0 auto}</style>
+</head>
+<body>
+<canvas id="frame" width="1080" height="1920"></canvas>
+<script type="module">
+import { loadFonts } from "./fonts.js";
+import { drawScene, createLayerCache, STYLE_FRAME } from "./scene.js";
+
+await loadFonts();
+const ctx = document.getElementById("frame").getContext("2d");
+const params = new URLSearchParams(location.search);
+if (params.has("animate")) {
+  const start = performance.now();
+  const cache = createLayerCache();
+  const loop = (now) => {
+    const t = STYLE_FRAME.t + (now - start) / 1000;
+    drawScene(ctx, { ...STYLE_FRAME, t, popup: { ...STYLE_FRAME.popup, age: STYLE_FRAME.popup.age + (now - start) / 1000 } }, cache);
+    requestAnimationFrame(loop);
+  };
+  requestAnimationFrame(loop);
+} else {
+  drawScene(ctx, STYLE_FRAME);
+}
+</script>
+</body>
+</html>

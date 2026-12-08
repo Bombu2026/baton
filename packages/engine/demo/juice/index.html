@@ -1,0 +1,2386 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Baton juice kit</title>
+<style>
+  :root { color-scheme: dark; --forest: #0a1c15; --panel: #10271e; --mint: #8af0b4; --baton: #5aea98; --light: #edf4eb; --gold: #e8bc60; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--forest); color: var(--light); font: 14px/1.4 "DM Sans", system-ui, sans-serif; }
+  main { display: flex; gap: 24px; padding: 20px; align-items: flex-start; flex-wrap: wrap; }
+  #stage { width: 360px; height: 640px; border-radius: 14px; box-shadow: 0 0 0 2px var(--panel), 0 18px 40px rgba(0, 0, 0, 0.45); touch-action: none; cursor: pointer; }
+  aside { width: 400px; display: flex; flex-direction: column; gap: 14px; }
+  h1 { margin: 0; font: 800 22px Manrope, system-ui, sans-serif; color: var(--light); }
+  h2 { margin: 0 0 6px; font: 700 11px "DM Sans", system-ui, sans-serif; letter-spacing: 0.08em; text-transform: uppercase; color: var(--mint); }
+  #controls { display: flex; flex-direction: column; gap: 14px; }
+  .buttons { display: flex; flex-wrap: wrap; gap: 6px; }
+  button { font: 600 13px "DM Sans", system-ui, sans-serif; color: var(--forest); background: var(--baton); border: 0; border-radius: 999px; padding: 6px 12px; cursor: pointer; }
+  button:hover { background: var(--mint); }
+  button:active { transform: translateY(1px) scale(0.97); }
+  .settings { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; padding: 10px 12px; background: var(--panel); border-radius: 10px; }
+  .settings label { display: flex; gap: 6px; align-items: center; }
+  #status { font-size: 12px; color: var(--mint); min-height: 1.4em; }
+  #curves { width: 360px; height: 170px; background: var(--panel); border-radius: 10px; }
+  p.note { margin: 0; color: rgba(237, 244, 235, 0.7); font-size: 12px; }
+</style>
+</head>
+<body>
+<main>
+  <canvas id="stage" aria-label="Effects stage. Tap it for tap feedback."></canvas>
+  <aside>
+    <h1>Juice kit</h1>
+    <p class="note">Each button fires one effect on the stage. Tap the stage for the tap response. Sound starts after the first click.</p>
+    <div class="settings">
+      <label><input id="mute" type="checkbox"> Mute</label>
+      <label>Volume <input id="volume" type="range" min="0" max="100" value="80"></label>
+      <label><input id="haptics" type="checkbox" checked> Haptics</label>
+      <label><input id="reduced" type="checkbox"> Reduced motion</label>
+    </div>
+    <div id="status"></div>
+    <div id="controls"></div>
+    <section><h2>Easing</h2><canvas id="curves"></canvas></section>
+  </aside>
+</main>
+<script>(() => {
+  // packages/engine/src/core/bytes.ts
+  var UTF8 = new TextEncoder;
+  function utf8(text) {
+    return UTF8.encode(text);
+  }
+  // packages/engine/src/core/base64url.ts
+  var ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+  var LOOKUP = Array.from({ length: 128 }, (_, code) => ALPHABET.indexOf(String.fromCharCode(code)));
+  // packages/engine/src/core/sha256.ts
+  var K = new Int32Array([
+    1116352408,
+    1899447441,
+    3049323471,
+    3921009573,
+    961987163,
+    1508970993,
+    2453635748,
+    2870763221,
+    3624381080,
+    310598401,
+    607225278,
+    1426881987,
+    1925078388,
+    2162078206,
+    2614888103,
+    3248222580,
+    3835390401,
+    4022224774,
+    264347078,
+    604807628,
+    770255983,
+    1249150122,
+    1555081692,
+    1996064986,
+    2554220882,
+    2821834349,
+    2952996808,
+    3210313671,
+    3336571891,
+    3584528711,
+    113926993,
+    338241895,
+    666307205,
+    773529912,
+    1294757372,
+    1396182291,
+    1695183700,
+    1986661051,
+    2177026350,
+    2456956037,
+    2730485921,
+    2820302411,
+    3259730800,
+    3345764771,
+    3516065817,
+    3600352804,
+    4094571909,
+    275423344,
+    430227734,
+    506948616,
+    659060556,
+    883997877,
+    958139571,
+    1322822218,
+    1537002063,
+    1747873779,
+    1955562222,
+    2024104815,
+    2227730452,
+    2361852424,
+    2428436474,
+    2756734187,
+    3204031479,
+    3329325298
+  ]);
+  // packages/engine/src/core/base58.ts
+  var ALPHABET2 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+  var LOOKUP2 = Array.from({ length: 128 }, (_, code) => ALPHABET2.indexOf(String.fromCharCode(code)));
+  function digitOf(text, index) {
+    const code = text.charCodeAt(index);
+    return code < 128 ? LOOKUP2[code] : -1;
+  }
+  function isBase58(text) {
+    for (let i = 0;i < text.length; i++) {
+      if (digitOf(text, i) < 0)
+        return false;
+    }
+    return true;
+  }
+  // packages/engine/src/core/pubkey.ts
+  var P = (1n << 255n) - 19n;
+  var Y_MASK = (1n << 255n) - 1n;
+  var mod = (a) => {
+    const r = a % P;
+    return r < 0n ? r + P : r;
+  };
+  function powMod(base, exponent) {
+    let result = 1n;
+    let b = mod(base);
+    for (let e = exponent;e > 0n; e >>= 1n) {
+      if ((e & 1n) === 1n)
+        result = result * b % P;
+      b = b * b % P;
+    }
+    return result;
+  }
+  var D = mod(-121665n * powMod(121666n, P - 2n));
+  var LEGENDRE_EXPONENT = (P - 1n) / 2n;
+  // packages/engine/src/core/inputs.ts
+  var MAX_TICK = 2147483647;
+  // packages/engine/src/core/seeds.ts
+  var DAY_TAG = utf8("baton/day/v1");
+  var PLAYER_TAG = utf8("baton/player/v1");
+  var APP_SALT_DEV = new Uint8Array([
+    136,
+    66,
+    74,
+    88,
+    39,
+    15,
+    214,
+    8,
+    246,
+    186,
+    94,
+    225,
+    194,
+    166,
+    141,
+    91,
+    253,
+    38,
+    183,
+    179,
+    15,
+    230,
+    11,
+    186,
+    168,
+    108,
+    123,
+    172,
+    136,
+    134,
+    172,
+    179
+  ]);
+  // packages/engine/src/core/simulate.ts
+  var NO_EVENTS = Object.freeze([]);
+  // packages/engine/src/core/replay.ts
+  var MAX_SCORE_VALUE = 2147483647;
+  var MAX_TICK_RATE = 1000;
+  var ENGINE_PATTERN = /^[\x21-\x7e]{1,128}$/;
+  var GAME_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}$/;
+  var BASE64URL_PATTERN = /^[A-Za-z0-9_-]*$/;
+  var HASH_PATTERN = /^[0-9a-f]{64}$/;
+  var MIN_PLAYER_CHARS = 32;
+  var MAX_PLAYER_CHARS = 44;
+  var intIn = (min, max) => (v) => typeof v === "number" && Number.isInteger(v) && v >= min && v <= max;
+  var matches = (pattern) => (v) => typeof v === "string" && pattern.test(v);
+  var VALIDATORS = {
+    engine: matches(ENGINE_PATTERN),
+    game: matches(GAME_PATTERN),
+    day: intIn(0, 4294967295),
+    player: (v) => typeof v === "string" && v.length >= MIN_PLAYER_CHARS && v.length <= MAX_PLAYER_CHARS && isBase58(v),
+    tickRate: intIn(1, MAX_TICK_RATE),
+    ticks: intIn(0, MAX_TICK),
+    inputs: matches(BASE64URL_PATTERN),
+    score: intIn(0, MAX_SCORE_VALUE),
+    stateHash: matches(HASH_PATTERN)
+  };
+  // packages/engine/src/host/constants.ts
+  var LOGICAL_WIDTH = 360;
+  var LOGICAL_HEIGHT = 640;
+  // packages/engine/src/host/input-gate.ts
+  var EMPTY_GATE = Object.freeze({ events: Object.freeze([]) });
+  // packages/engine/src/host/run-game.ts
+  var NO_INPUTS = Object.freeze([]);
+  // packages/engine/src/host/juice/prefs.ts
+  var FEEL_PREFS_KEY = "baton:feel";
+  var DEFAULT_FEEL_PREFS = Object.freeze({ muted: false, volume: 0.8, haptics: true });
+  var isRecord = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+  function parseFeelPrefs(raw) {
+    if (raw === null)
+      return DEFAULT_FEEL_PREFS;
+    let data;
+    try {
+      data = JSON.parse(raw);
+    } catch {
+      return DEFAULT_FEEL_PREFS;
+    }
+    if (!isRecord(data))
+      return DEFAULT_FEEL_PREFS;
+    const { muted, volume, haptics } = data;
+    return {
+      muted: typeof muted === "boolean" ? muted : DEFAULT_FEEL_PREFS.muted,
+      volume: typeof volume === "number" && Number.isFinite(volume) ? Math.min(1, Math.max(0, volume)) : DEFAULT_FEEL_PREFS.volume,
+      haptics: typeof haptics === "boolean" ? haptics : DEFAULT_FEEL_PREFS.haptics
+    };
+  }
+  function loadFeelPrefs(storage) {
+    if (storage === null)
+      return DEFAULT_FEEL_PREFS;
+    try {
+      return parseFeelPrefs(storage.getItem(FEEL_PREFS_KEY));
+    } catch {
+      return DEFAULT_FEEL_PREFS;
+    }
+  }
+  function saveFeelPrefs(storage, prefs) {
+    if (storage === null)
+      return false;
+    try {
+      storage.setItem(FEEL_PREFS_KEY, JSON.stringify(prefs));
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  function updateFeelPrefs(storage, patch) {
+    const next = { ...loadFeelPrefs(storage), ...patch };
+    saveFeelPrefs(storage, next);
+    return next;
+  }
+  function browserStorage() {
+    try {
+      return typeof localStorage === "undefined" ? null : localStorage;
+    } catch {
+      return null;
+    }
+  }
+
+  // packages/engine/src/host/juice/sounds.ts
+  var tone = (wave, freq, start, duration, gain, freqEnd) => freqEnd === undefined ? { kind: "tone", wave, freq, start, duration, gain } : { kind: "tone", wave, freq, start, duration, gain, freqEnd };
+  var noise = (filter, freq, start, duration, gain, freqEnd) => freqEnd === undefined ? { kind: "noise", filter, freq, start, duration, gain, q: 1 } : { kind: "noise", filter, freq, start, duration, gain, q: 1, freqEnd };
+  var C5 = 523.25;
+  var E5 = 659.25;
+  var G5 = 783.99;
+  var B5 = 987.77;
+  var C6 = 1046.5;
+  var E6 = 1318.51;
+  var G6 = 1567.98;
+  var C7 = 2093;
+  var BANK = {
+    tap: [tone("triangle", 1100, 0, 0.05, 0.35, 720), noise("highpass", 3000, 0, 0.02, 0.12)],
+    good: [tone("triangle", G5, 0, 0.09, 0.35), tone("triangle", C6, 0.06, 0.14, 0.35)],
+    great: [tone("triangle", G5, 0, 0.08, 0.32), tone("triangle", B5, 0.05, 0.08, 0.32), tone("triangle", E6, 0.1, 0.16, 0.34)],
+    perfect: [
+      tone("triangle", C6, 0, 0.16, 0.3),
+      tone("triangle", E6, 0.045, 0.16, 0.3),
+      tone("triangle", G6, 0.09, 0.16, 0.3),
+      tone("triangle", C7, 0.135, 0.3, 0.32),
+      tone("sine", C7 * 2, 0.135, 0.25, 0.08),
+      noise("highpass", 6500, 0.12, 0.3, 0.07)
+    ],
+    miss: [tone("square", 196, 0, 0.2, 0.14, 98), tone("triangle", 98, 0, 0.26, 0.32, 70)],
+    hit: [tone("sine", 160, 0, 0.16, 0.75, 48), noise("lowpass", 1800, 0, 0.09, 0.45, 400)],
+    countdown: [tone("square", 660, 0, 0.09, 0.16), tone("sine", 1320, 0, 0.06, 0.08)],
+    go: [tone("square", 1320, 0, 0.22, 0.14), tone("triangle", 660, 0, 0.26, 0.28), noise("bandpass", 3000, 0, 0.16, 0.1)],
+    start: [noise("bandpass", 400, 0, 0.36, 0.28, 3000), tone("triangle", 330, 0.05, 0.3, 0.22, 880)],
+    end: [tone("triangle", G5, 0, 0.18, 0.3), tone("triangle", E5, 0.14, 0.18, 0.3), tone("triangle", C5, 0.28, 0.42, 0.32), tone("sine", 130.81, 0.28, 0.45, 0.2)],
+    victory: [
+      tone("triangle", C5, 0, 0.12, 0.28),
+      tone("triangle", E5, 0.1, 0.12, 0.28),
+      tone("triangle", G5, 0.2, 0.12, 0.28),
+      tone("triangle", C6, 0.3, 0.5, 0.32),
+      tone("sine", C5, 0.3, 0.6, 0.12),
+      tone("sine", E5, 0.3, 0.6, 0.12),
+      tone("sine", G5, 0.3, 0.6, 0.12),
+      noise("highpass", 7000, 0.3, 0.4, 0.06)
+    ],
+    tick: [tone("sine", 1800, 0, 0.025, 0.14)]
+  };
+  var PENTATONIC = [0, 2, 4, 7, 9];
+  var MAX_COMBO_STEP = 15;
+  function comboVoices(step) {
+    const s = Math.min(MAX_COMBO_STEP, Math.max(1, Math.floor(Number.isFinite(step) ? step : 1))) - 1;
+    const semitones = PENTATONIC[s % PENTATONIC.length] + 12 * Math.floor(s / PENTATONIC.length);
+    const freq = C5 * Math.pow(2, semitones / 12);
+    return [tone("triangle", freq, 0, 0.12, 0.32), tone("sine", freq * 2, 0.01, 0.1, 0.12)];
+  }
+  var transpose = (voice, pitch) => voice.freqEnd === undefined ? { ...voice, freq: voice.freq * pitch } : { ...voice, freq: voice.freq * pitch, freqEnd: voice.freqEnd * pitch };
+  function soundRecipe(name, pitch = 1, step = 1) {
+    const voices = name === "combo" ? comboVoices(step) : BANK[name];
+    const factor = Number.isFinite(pitch) && pitch > 0 ? pitch : 1;
+    return factor === 1 ? voices : voices.map((v) => transpose(v, factor));
+  }
+
+  // packages/engine/src/host/juice/audio.ts
+  var MAX_VOICES = 24;
+  var MIN_REPEAT_S = 0.03;
+  var LEAD_S = 0.004;
+  var TAIL_S = 0.03;
+  var FLOOR = 0.0001;
+  var MASTER_RAMP_S = 0.015;
+  var NOISE_SECONDS = 1;
+  var GESTURES = ["pointerdown", "keydown", "touchend"];
+  function claimVoice(slots, nowS, untilS) {
+    for (let i = 0;i < slots.length; i++) {
+      if (slots[i] <= nowS) {
+        slots[i] = untilS;
+        return true;
+      }
+    }
+    return false;
+  }
+  function browserContextFactory() {
+    if (typeof AudioContext !== "function")
+      return null;
+    return () => new AudioContext({ latencyHint: "interactive" });
+  }
+  function envelope(param, t0, voice, peak) {
+    const attack = voice.attack ?? Math.min(0.005, voice.duration / 4);
+    param.setValueAtTime(FLOOR, t0);
+    param.linearRampToValueAtTime(Math.max(FLOOR, peak), t0 + attack);
+    param.exponentialRampToValueAtTime(FLOOR, t0 + voice.duration);
+  }
+
+  class WebAudioBus {
+    prefs;
+    ctx = null;
+    master = null;
+    noise = null;
+    failed = false;
+    lastPlayed = new Map;
+    slots = new Float64Array(MAX_VOICES);
+    factory;
+    storage;
+    random;
+    constructor(deps) {
+      this.factory = deps.createContext === undefined ? browserContextFactory() : deps.createContext;
+      this.storage = deps.storage === undefined ? browserStorage() : deps.storage;
+      this.random = deps.random ?? Math.random;
+      this.prefs = loadFeelPrefs(this.storage);
+    }
+    get status() {
+      if (this.factory === null || this.failed)
+        return "unavailable";
+      if (this.ctx === null)
+        return "locked";
+      if (this.ctx.state === "closed")
+        return "unavailable";
+      return this.ctx.state === "running" ? "running" : "suspended";
+    }
+    get muted() {
+      return this.prefs.muted;
+    }
+    get volume() {
+      return this.prefs.volume;
+    }
+    unlock() {
+      if (this.factory === null || this.failed)
+        return;
+      if (this.ctx === null && !this.open(this.factory))
+        return;
+      const ctx = this.ctx;
+      if (ctx === null || ctx.state === "running" || ctx.state === "closed")
+        return;
+      ctx.resume().catch(() => {});
+      const blank = ctx.createBufferSource();
+      blank.buffer = ctx.createBuffer(1, 1, ctx.sampleRate);
+      blank.connect(ctx.destination);
+      blank.start(0);
+    }
+    unlockOn(target) {
+      let attached = true;
+      const detach = () => {
+        if (!attached)
+          return;
+        attached = false;
+        for (const type of GESTURES)
+          target.removeEventListener(type, onGesture, true);
+      };
+      const onGesture = () => {
+        this.unlock();
+        detach();
+      };
+      for (const type of GESTURES)
+        target.addEventListener(type, onGesture, { capture: true, passive: true });
+      return detach;
+    }
+    play(name, options = {}) {
+      const ctx = this.ctx;
+      const master = this.master;
+      if (this.prefs.muted || ctx === null || master === null || ctx.state === "closed")
+        return false;
+      if (ctx.state !== "running") {
+        ctx.resume().catch(() => {});
+        return false;
+      }
+      const now = ctx.currentTime;
+      if (now - (this.lastPlayed.get(name) ?? Number.NEGATIVE_INFINITY) < MIN_REPEAT_S)
+        return false;
+      const voices = soundRecipe(name, options.pitch ?? 1, options.step ?? 1);
+      let end = 0;
+      for (const v of voices)
+        end = Math.max(end, v.start + v.duration);
+      if (!claimVoice(this.slots, now, now + LEAD_S + end + TAIL_S))
+        return false;
+      this.lastPlayed.set(name, now);
+      const level = Math.min(1, Math.max(0, options.volume ?? 1));
+      for (const v of voices) {
+        if (v.kind === "tone")
+          this.tone(ctx, master, v, now + LEAD_S + v.start, level);
+        else
+          this.noiseVoice(ctx, master, v, now + LEAD_S + v.start, level);
+      }
+      return true;
+    }
+    setMuted(muted) {
+      this.patch({ muted });
+    }
+    toggleMute() {
+      this.setMuted(!this.prefs.muted);
+      return this.prefs.muted;
+    }
+    setVolume(volume) {
+      if (!Number.isFinite(volume))
+        return;
+      this.patch({ volume: Math.min(1, Math.max(0, volume)) });
+    }
+    patch(change) {
+      this.prefs = { ...this.prefs, ...change };
+      updateFeelPrefs(this.storage, change);
+      const ctx = this.ctx;
+      if (ctx === null || this.master === null)
+        return;
+      this.master.gain.cancelScheduledValues(ctx.currentTime);
+      this.master.gain.setTargetAtTime(this.masterLevel(), ctx.currentTime, MASTER_RAMP_S);
+    }
+    masterLevel() {
+      return this.prefs.muted ? 0 : this.prefs.volume;
+    }
+    open(factory) {
+      let ctx;
+      try {
+        ctx = factory();
+      } catch {
+        ctx = null;
+      }
+      if (ctx === null) {
+        this.failed = true;
+        return false;
+      }
+      const master = ctx.createGain();
+      master.gain.value = this.masterLevel();
+      const limiter = ctx.createDynamicsCompressor();
+      limiter.threshold.value = -10;
+      limiter.knee.value = 6;
+      limiter.ratio.value = 12;
+      limiter.attack.value = 0.003;
+      limiter.release.value = 0.15;
+      master.connect(limiter);
+      limiter.connect(ctx.destination);
+      this.noise = this.whiteNoise(ctx);
+      this.ctx = ctx;
+      this.master = master;
+      return true;
+    }
+    whiteNoise(ctx) {
+      const length = Math.floor(ctx.sampleRate * NOISE_SECONDS);
+      const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0;i < length; i++)
+        data[i] = this.random() * 2 - 1;
+      return buffer;
+    }
+    tone(ctx, out, v, t0, level) {
+      const osc = ctx.createOscillator();
+      osc.type = v.wave;
+      osc.frequency.setValueAtTime(v.freq, t0);
+      if (v.freqEnd !== undefined)
+        osc.frequency.exponentialRampToValueAtTime(Math.max(20, v.freqEnd), t0 + v.duration);
+      const gain = ctx.createGain();
+      envelope(gain.gain, t0, v, v.gain * level);
+      osc.connect(gain);
+      gain.connect(out);
+      osc.start(t0);
+      osc.stop(t0 + v.duration + TAIL_S);
+    }
+    noiseVoice(ctx, out, v, t0, level) {
+      const source = ctx.createBufferSource();
+      source.buffer = this.noise;
+      const filter = ctx.createBiquadFilter();
+      filter.type = v.filter;
+      filter.frequency.setValueAtTime(v.freq, t0);
+      if (v.freqEnd !== undefined)
+        filter.frequency.exponentialRampToValueAtTime(Math.max(20, v.freqEnd), t0 + v.duration);
+      filter.Q.value = v.q ?? 1;
+      const gain = ctx.createGain();
+      envelope(gain.gain, t0, v, v.gain * level);
+      source.connect(filter);
+      filter.connect(gain);
+      gain.connect(out);
+      source.start(t0, this.random() * (NOISE_SECONDS - v.duration - TAIL_S));
+      source.stop(t0 + v.duration + TAIL_S);
+    }
+  }
+  var createAudioBus = (deps = {}) => new WebAudioBus(deps);
+  var shared = null;
+  function sharedAudioBus() {
+    if (shared !== null)
+      return shared;
+    const bus = createAudioBus();
+    if (typeof window !== "undefined")
+      bus.unlockOn(window);
+    shared = bus;
+    return bus;
+  }
+
+  // packages/engine/src/host/juice/ease.ts
+  var HALF_PI = Math.PI / 2;
+  var TAU = Math.PI * 2;
+  var BACK = 1.70158;
+  var BACK_IN_OUT = BACK * 1.525;
+  var ELASTIC_PERIOD = TAU / 3;
+  var BOUNCE_N = 7.5625;
+  var BOUNCE_D = 2.75;
+  var clamp = (value, min, max) => Math.min(max, Math.max(min, value));
+  var clamp01 = (t) => t > 0 ? t < 1 ? t : 1 : 0;
+  var lerp = (a, b, t) => a + (b - a) * t;
+  var guarded = (fn) => (t) => fn(clamp01(t));
+  var mirror = (fn) => (t) => 1 - fn(1 - t);
+  var both = (fn) => (t) => t < 0.5 ? fn(2 * t) / 2 : 1 - fn(2 - 2 * t) / 2;
+  var inQuad = (t) => t * t;
+  var inCubic = (t) => t * t * t;
+  var inQuart = (t) => t * t * t * t;
+  var inQuint = (t) => t * t * t * t * t;
+  var inSine = (t) => 1 - Math.cos(t * HALF_PI);
+  var inExpo = (t) => t === 0 ? 0 : Math.pow(2, 10 * t - 10);
+  var inCirc = (t) => 1 - Math.sqrt(1 - t * t);
+  var inBack = (t) => (BACK + 1) * t * t * t - BACK * t * t;
+  var inBackSoft = (t) => (BACK_IN_OUT + 1) * t * t * t - BACK_IN_OUT * t * t;
+  var outElastic = (t) => t === 0 ? 0 : t === 1 ? 1 : Math.pow(2, -10 * t) * Math.sin((t * 10 - 0.75) * ELASTIC_PERIOD) + 1;
+  var bounceArc = (t, centre, floor) => {
+    const u = t - centre / BOUNCE_D;
+    return BOUNCE_N * u * u + floor;
+  };
+  function outBounce(t) {
+    if (t < 1 / BOUNCE_D)
+      return BOUNCE_N * t * t;
+    if (t < 2 / BOUNCE_D)
+      return bounceArc(t, 1.5, 0.75);
+    if (t < 2.5 / BOUNCE_D)
+      return bounceArc(t, 2.25, 0.9375);
+    return bounceArc(t, 2.625, 0.984375);
+  }
+  var family = (fn) => [guarded(fn), guarded(mirror(fn)), guarded(both(fn))];
+  var [easeInQuad, easeOutQuad, easeInOutQuad] = family(inQuad);
+  var [easeInCubic, easeOutCubic, easeInOutCubic] = family(inCubic);
+  var [easeInQuart, easeOutQuart, easeInOutQuart] = family(inQuart);
+  var [easeInQuint, easeOutQuint, easeInOutQuint] = family(inQuint);
+  var [easeInSine, easeOutSine, easeInOutSine] = family(inSine);
+  var [easeInExpo, easeOutExpo, easeInOutExpo] = family(inExpo);
+  var [easeInCirc, easeOutCirc, easeInOutCirc] = family(inCirc);
+  var [easeInBack, easeOutBack] = family(inBack);
+  var easeInOutBack = guarded(both(inBackSoft));
+  var [easeInElastic, easeOutElastic, easeInOutElastic] = family(mirror(outElastic));
+  var [easeInBounce, easeOutBounce, easeInOutBounce] = family(mirror(outBounce));
+  var ease = {
+    linear: guarded((t) => t),
+    inQuad: easeInQuad,
+    outQuad: easeOutQuad,
+    inOutQuad: easeInOutQuad,
+    inCubic: easeInCubic,
+    outCubic: easeOutCubic,
+    inOutCubic: easeInOutCubic,
+    inQuart: easeInQuart,
+    outQuart: easeOutQuart,
+    inOutQuart: easeInOutQuart,
+    inQuint: easeInQuint,
+    outQuint: easeOutQuint,
+    inOutQuint: easeInOutQuint,
+    inSine: easeInSine,
+    outSine: easeOutSine,
+    inOutSine: easeInOutSine,
+    inExpo: easeInExpo,
+    outExpo: easeOutExpo,
+    inOutExpo: easeInOutExpo,
+    inCirc: easeInCirc,
+    outCirc: easeOutCirc,
+    inOutCirc: easeInOutCirc,
+    inBack: easeInBack,
+    outBack: easeOutBack,
+    inOutBack: easeInOutBack,
+    inElastic: easeInElastic,
+    outElastic: easeOutElastic,
+    inOutElastic: easeInOutElastic,
+    inBounce: easeInBounce,
+    outBounce: easeOutBounce,
+    inOutBounce: easeInOutBounce
+  };
+
+  // packages/engine/src/host/juice/camera.ts
+  var REDUCED_SHAKE = 0.25;
+  var REDUCED_ZOOM = 0.3;
+  var SHAKE_HZ = [11, 17, 29];
+  var SHAKE_WEIGHTS = [0.6, 0.3, 0.1];
+  var DEFAULT_HOLD_MS = 50;
+  var DEFAULT_PUNCH_MS = 260;
+  var shakeAmount = (trauma) => clamp01(trauma) * clamp01(trauma);
+  var decayTrauma = (trauma, dtMs, perSecond) => Math.max(0, trauma - perSecond * dtMs / 1000);
+  function shakeNoise(timeMs, seed) {
+    const t = timeMs / 1000;
+    let sum = 0;
+    for (let k = 0;k < SHAKE_HZ.length; k++)
+      sum += SHAKE_WEIGHTS[k] * Math.sin(2 * Math.PI * SHAKE_HZ[k] * t + seed * (k + 1));
+    return sum;
+  }
+  function zoomEnvelope(ageMs, holdMs, durationMs) {
+    if (ageMs <= holdMs)
+      return 1;
+    const p = durationMs > 0 ? (ageMs - holdMs) / durationMs : 1;
+    return p >= 1 ? 0 : 1 - ease.outCubic(p);
+  }
+  function coverScale(ox, oy, angle, width, height) {
+    const cos = Math.cos(angle);
+    const sin = Math.sin(angle);
+    const hw = width / 2;
+    const hh = height / 2;
+    let scale = 1;
+    for (let corner = 0;corner < 4; corner++) {
+      const dx = (corner & 1 ? hw : -hw) - ox;
+      const dy = (corner & 2 ? hh : -hh) - oy;
+      scale = Math.max(scale, Math.abs(dx * cos + dy * sin) / hw, Math.abs(-dx * sin + dy * cos) / hh);
+    }
+    return scale;
+  }
+
+  class ShakeCamera {
+    trauma = 0;
+    offsetX = 0;
+    offsetY = 0;
+    angle = 0;
+    zoom = 1;
+    nowMs = 0;
+    punchAmount = 0;
+    punchAge = 0;
+    punchHold = DEFAULT_HOLD_MS;
+    punchDuration = DEFAULT_PUNCH_MS;
+    focusX;
+    focusY;
+    width;
+    height;
+    maxOffset;
+    maxAngle;
+    decay;
+    reduced;
+    seeds;
+    constructor(o) {
+      const random = o.random ?? Math.random;
+      this.width = o.width ?? LOGICAL_WIDTH;
+      this.height = o.height ?? LOGICAL_HEIGHT;
+      this.maxOffset = o.maxOffset ?? 14;
+      this.maxAngle = o.maxAngle ?? 0.05;
+      this.decay = o.decayPerSecond ?? 1.6;
+      this.reduced = o.reducedMotion ?? false;
+      this.seeds = [random() * 1000, random() * 1000, random() * 1000];
+      this.focusX = this.width / 2;
+      this.focusY = this.height / 2;
+    }
+    addTrauma(amount) {
+      if (!(amount > 0))
+        return;
+      this.trauma = Math.min(1, this.trauma + amount);
+      this.pose();
+    }
+    punch(amount, x, y, holdMs = DEFAULT_HOLD_MS, durationMs = DEFAULT_PUNCH_MS) {
+      const scaled = amount * (this.reduced ? REDUCED_ZOOM : 1);
+      if (!(scaled > 0) || scaled < this.zoom - 1)
+        return;
+      this.punchAmount = scaled;
+      this.punchAge = 0;
+      this.punchHold = holdMs;
+      this.punchDuration = durationMs;
+      this.focusX = Number.isFinite(x) ? clamp(x, 0, this.width) : this.width / 2;
+      this.focusY = Number.isFinite(y) ? clamp(y, 0, this.height) : this.height / 2;
+      this.pose();
+    }
+    update(dtMs, nowMs) {
+      if (!Number.isFinite(dtMs) || dtMs < 0)
+        return;
+      this.trauma = decayTrauma(this.trauma, dtMs, this.decay);
+      this.punchAge += dtMs;
+      if (Number.isFinite(nowMs))
+        this.nowMs = nowMs;
+      this.pose();
+    }
+    apply(ctx) {
+      const shaken = this.offsetX !== 0 || this.offsetY !== 0 || this.angle !== 0;
+      if (!shaken && this.zoom === 1)
+        return;
+      if (shaken) {
+        const cover = coverScale(this.offsetX, this.offsetY, this.angle, this.width, this.height);
+        ctx.translate(this.width / 2 + this.offsetX, this.height / 2 + this.offsetY);
+        if (this.angle !== 0)
+          ctx.rotate(this.angle);
+        ctx.scale(cover, cover);
+        ctx.translate(-this.width / 2, -this.height / 2);
+      }
+      if (this.zoom !== 1) {
+        ctx.translate(this.focusX, this.focusY);
+        ctx.scale(this.zoom, this.zoom);
+        ctx.translate(-this.focusX, -this.focusY);
+      }
+    }
+    reset() {
+      this.trauma = 0;
+      this.punchAmount = 0;
+      this.pose();
+    }
+    pose() {
+      const shake = shakeAmount(this.trauma) * (this.reduced ? REDUCED_SHAKE : 1);
+      const [sx, sy, sa] = this.seeds;
+      this.offsetX = shake === 0 ? 0 : this.maxOffset * shake * shakeNoise(this.nowMs, sx);
+      this.offsetY = shake === 0 ? 0 : this.maxOffset * shake * shakeNoise(this.nowMs, sy);
+      this.angle = shake === 0 || this.reduced ? 0 : this.maxAngle * shake * shakeNoise(this.nowMs, sa);
+      this.zoom = 1 + this.punchAmount * zoomEnvelope(this.punchAge, this.punchHold, this.punchDuration);
+    }
+  }
+  var createCamera = (options = {}) => new ShakeCamera(options);
+
+  // packages/engine/src/host/juice/feedback.ts
+  var NONE = Object.freeze([]);
+  function collectFeedback(detect, before, steps) {
+    if (detect === undefined || steps.length === 0)
+      return NONE;
+    let found = null;
+    let previous = before;
+    for (const next of steps) {
+      const events = detect(previous, next);
+      if (events.length > 0)
+        (found ??= []).push(...events);
+      previous = next;
+    }
+    return found ?? NONE;
+  }
+  var QUIET = {
+    bursts: [],
+    ring: null,
+    texts: [],
+    shake: 0,
+    zoom: 0,
+    flash: null,
+    banner: null,
+    sound: null,
+    haptic: null
+  };
+  var sound = (name, pitch = 1, step = 0) => ({ name, pitch, step });
+  var text = (value, color, size, dy = NUMBER_DY, durationMs = 800, delayMs = 0) => ({ text: value, dy, color, size, durationMs, delayMs });
+  var UP = -Math.PI / 2;
+  var NUMBER_DY = -34;
+  var WORD_GAP = 46;
+  var WORD_DELAY_MS = 70;
+  function signed(value) {
+    if (value > 0)
+      return `+${value}`;
+    return value < 0 ? String(value) : "";
+  }
+  var TIER_WORD = { good: "", great: "GREAT", perfect: "PERFECT" };
+  function planScore(fb, p) {
+    const tier = fb.tier ?? "good";
+    const color = fb.value < 0 ? p.miss : p[tier];
+    const word = fb.label ?? TIER_WORD[tier];
+    const number = signed(fb.value);
+    const texts = [
+      ...number === "" ? [] : [text(number, tier === "good" ? p.text : color, tier === "perfect" ? 30 : 24)],
+      ...word === "" ? [] : [text(word, color, tier === "perfect" ? 26 : 20, number === "" ? NUMBER_DY : NUMBER_DY - WORD_GAP, 900, number === "" ? 0 : WORD_DELAY_MS)]
+    ];
+    const base = { ...QUIET, texts, sound: sound(tier) };
+    if (tier === "good") {
+      return { ...base, bursts: [{ kind: "spark", count: 8, colors: [p.good, p.spark] }], ring: { radius: 44, color: p.good, durationMs: 300, width: 5 }, haptic: "light" };
+    }
+    if (tier === "great") {
+      return { ...base, bursts: [{ kind: "spark", count: 14, colors: [p.great, p.spark] }], ring: { radius: 56, color: p.great, durationMs: 340, width: 6 }, shake: 0.12, haptic: "success" };
+    }
+    return {
+      ...base,
+      bursts: [
+        { kind: "spark", count: 18, colors: [p.perfect, p.spark, p.text] },
+        { kind: "confetti", count: 26, colors: p.confetti, angle: UP }
+      ],
+      ring: { radius: 80, color: p.perfect, durationMs: 420, width: 8 },
+      shake: 0.28,
+      zoom: 0.07,
+      flash: { color: p.flash, alpha: 0.3 },
+      haptic: "perfect"
+    };
+  }
+  function planHit(fb, p) {
+    const s = clamp01(fb.strength ?? 0.6);
+    return {
+      ...QUIET,
+      bursts: [
+        { kind: "spark", count: Math.round(8 + 10 * s), colors: [p.spark, p.text] },
+        { kind: "dust", count: Math.round(3 + 4 * s), colors: [p.dust] }
+      ],
+      ring: { radius: 30 + 40 * s, color: p.ring, durationMs: 260, width: 6 },
+      shake: 0.15 + 0.35 * s,
+      zoom: 0.03 + 0.05 * s,
+      flash: s > 0.5 ? { color: p.flash, alpha: 0.12 + 0.18 * s } : null,
+      sound: sound("hit", 1.15 - 0.3 * s),
+      haptic: "hit"
+    };
+  }
+  function planEnd(won, p) {
+    if (won) {
+      return {
+        ...QUIET,
+        bursts: [{ kind: "confetti", count: 90, colors: p.confetti, angle: UP, spread: Math.PI * 0.7, speed: 900 }],
+        shake: 0.1,
+        zoom: 0.04,
+        flash: { color: p.flash, alpha: 0.4 },
+        sound: sound("victory"),
+        haptic: "victory"
+      };
+    }
+    return {
+      ...QUIET,
+      bursts: [{ kind: "dust", count: 14, colors: [p.dust] }],
+      shake: 0.6,
+      zoom: 0.06,
+      flash: { color: p.miss, alpha: 0.3 },
+      sound: sound("end"),
+      haptic: "gameover"
+    };
+  }
+  function planBody(fb, p) {
+    switch (fb.type) {
+      case "tap":
+        return { ...QUIET, bursts: [{ kind: "dust", count: 3, colors: [p.dust], speed: 50 }], ring: { radius: 22, color: p.ring, durationMs: 220, width: 3 }, sound: sound("tap"), haptic: "tap" };
+      case "score":
+        return planScore(fb, p);
+      case "hit":
+        return planHit(fb, p);
+      case "miss":
+        return { ...QUIET, bursts: [{ kind: "dust", count: 8, colors: [p.dust] }], texts: [text(fb.label ?? "MISS", p.miss, 22)], shake: 0.18, sound: sound("miss"), haptic: "miss" };
+      case "combo": {
+        const big = fb.count > 0 && fb.count % 5 === 0;
+        return {
+          ...QUIET,
+          bursts: [big ? { kind: "confetti", count: 18, colors: p.confetti } : { kind: "spark", count: 6, colors: [p.great, p.spark] }],
+          ring: { radius: 36, color: p.great, durationMs: 280, width: 4 },
+          banner: fb.count >= 2 ? { text: `COMBO x${fb.count}`, color: p.banner } : null,
+          sound: sound("combo", 1, fb.count),
+          haptic: "combo"
+        };
+      }
+      case "gameover":
+        return planEnd(fb.won === true, p);
+    }
+  }
+  function planFeedback(fb, palette) {
+    const x = Number.isFinite(fb.x) ? fb.x : LOGICAL_WIDTH / 2;
+    const y = Number.isFinite(fb.y) ? fb.y : LOGICAL_HEIGHT / 2;
+    return { x, y, ...planBody(fb, palette) };
+  }
+
+  // packages/engine/src/host/juice/haptics.ts
+  var HAPTIC_PATTERNS = {
+    tap: [8],
+    light: [12],
+    success: [14, 40, 14],
+    perfect: [10, 30, 10, 30, 24],
+    miss: [40],
+    hit: [28, 24, 12],
+    combo: [8, 24, 8],
+    countdown: [10],
+    gameover: [80, 60, 120],
+    victory: [16, 40, 16, 40, 60]
+  };
+  var DEFAULT_GAP_MS = 50;
+  function browserVibrate() {
+    const nav = typeof navigator === "undefined" ? undefined : navigator;
+    if (nav === undefined || typeof nav.vibrate !== "function")
+      return null;
+    return (pattern) => nav.vibrate([...pattern]);
+  }
+
+  class VibrationHaptics {
+    on;
+    last = Number.NEGATIVE_INFINITY;
+    vibrate;
+    storage;
+    gap;
+    constructor(deps) {
+      this.vibrate = deps.vibrate === undefined ? browserVibrate() : deps.vibrate;
+      this.storage = deps.storage === undefined ? browserStorage() : deps.storage;
+      this.gap = deps.minGapMs ?? DEFAULT_GAP_MS;
+      this.on = loadFeelPrefs(this.storage).haptics;
+    }
+    get supported() {
+      return this.vibrate !== null;
+    }
+    get enabled() {
+      return this.on;
+    }
+    setEnabled(enabled) {
+      this.on = enabled;
+      updateFeelPrefs(this.storage, { haptics: enabled });
+    }
+    play(name, nowMs) {
+      if (this.vibrate === null || !this.on || nowMs - this.last < this.gap)
+        return false;
+      let accepted;
+      try {
+        accepted = this.vibrate(HAPTIC_PATTERNS[name]);
+      } catch {
+        return false;
+      }
+      this.last = nowMs;
+      return accepted;
+    }
+  }
+  var createHaptics = (deps = {}) => new VibrationHaptics(deps);
+  var shared2 = null;
+  function sharedHaptics() {
+    shared2 ??= createHaptics();
+    return shared2;
+  }
+
+  // packages/engine/src/host/juice/motion-pref.ts
+  var QUERY = "(prefers-reduced-motion: reduce)";
+  function browserMatchMedia() {
+    return typeof matchMedia === "function" ? (query) => matchMedia(query) : null;
+  }
+  function prefersReducedMotion(match = browserMatchMedia()) {
+    if (match === null)
+      return false;
+    try {
+      return match(QUERY).matches === true;
+    } catch {
+      return false;
+    }
+  }
+
+  // packages/engine/src/host/juice/palette.ts
+  var BATON_PALETTE = {
+    spark: "#ffd98a",
+    good: "#8af0b4",
+    great: "#5aea98",
+    perfect: "#e8bc60",
+    miss: "#ff6b5e",
+    text: "#ffffff",
+    outline: "#0a1c15",
+    ring: "#edf4eb",
+    flash: "#ffffff",
+    dust: "#edf4eb",
+    bill: "#7fd99a",
+    confetti: ["#e8bc60", "#5aea98", "#8af0b4", "#edf4eb", "#ff8a5e"],
+    banner: "#5aea98",
+    bannerText: "#0a1c15",
+    overlay: "#0a1c15",
+    panel: "#10271e",
+    curtain: "#5aea98"
+  };
+  var DEFAULT_FONT = "Manrope, system-ui, sans-serif";
+  var mergePalette = (base, over = {}) => ({ ...base, ...over });
+
+  // packages/engine/src/host/juice/particles.ts
+  var PARTICLE_KINDS = ["spark", "confetti", "dust", "bill"];
+  var TAU2 = Math.PI * 2;
+  var UP2 = -Math.PI / 2;
+  var MAX_DT_MS = 100;
+  var FADE_FROM = 0.7;
+  var SPARK_STREAK_S = 0.045;
+  var FLIP_RATE = 0.012;
+  var SWAY_RATE = 0.004;
+  var SWAY_PX = 14;
+  var BILL_W = 18;
+  var BILL_H = 10;
+  var BILL_INK = "rgba(10, 40, 25, 0.55)";
+  var DEFAULTS = {
+    spark: { speed: 520, speedJitter: 0.6, spread: TAU2, lifeMs: 440, lifeJitter: 0.4, size: 3.5, gravity: 600, drag: 3, spin: 0, colors: ["#ffd98a"] },
+    confetti: { speed: 480, speedJitter: 0.5, spread: Math.PI * 0.9, lifeMs: 1500, lifeJitter: 0.35, size: 9, gravity: 520, drag: 2.2, spin: 14, colors: ["#e8bc60", "#5aea98", "#8af0b4", "#edf4eb"] },
+    dust: { speed: 70, speedJitter: 0.7, spread: TAU2, lifeMs: 600, lifeJitter: 0.4, size: 6, gravity: -30, drag: 2.5, spin: 0, colors: ["#edf4eb"] },
+    bill: { speed: 260, speedJitter: 0.5, spread: Math.PI * 0.8, lifeMs: 2200, lifeJitter: 0.3, size: 1.3, gravity: 160, drag: 1.2, spin: 5, colors: ["#7fd99a"] }
+  };
+  var KIND_INDEX = { spark: 0, confetti: 1, dust: 2, bill: 3 };
+
+  class ParticlePool {
+    capacity;
+    count = 0;
+    cursor = 0;
+    x;
+    y;
+    vx;
+    vy;
+    age;
+    life;
+    size;
+    rot;
+    spin;
+    phase;
+    gravity;
+    drag;
+    fields;
+    kind;
+    color;
+    random;
+    constructor(capacity, random) {
+      const cap = Math.max(1, Math.floor(capacity));
+      this.capacity = cap;
+      this.random = random;
+      this.x = new Float64Array(cap);
+      this.y = new Float64Array(cap);
+      this.vx = new Float64Array(cap);
+      this.vy = new Float64Array(cap);
+      this.age = new Float64Array(cap);
+      this.life = new Float64Array(cap);
+      this.size = new Float64Array(cap);
+      this.rot = new Float64Array(cap);
+      this.spin = new Float64Array(cap);
+      this.phase = new Float64Array(cap);
+      this.gravity = new Float64Array(cap);
+      this.drag = new Float64Array(cap);
+      this.fields = [this.x, this.y, this.vx, this.vy, this.age, this.life, this.size, this.rot, this.spin, this.phase, this.gravity, this.drag];
+      this.kind = new Uint8Array(cap);
+      this.color = new Array(cap).fill("");
+    }
+    get alive() {
+      return this.count;
+    }
+    emit(o) {
+      const count = Math.floor(o.count);
+      if (!(count > 0) || !Number.isFinite(o.x) || !Number.isFinite(o.y))
+        return;
+      const d = DEFAULTS[o.kind];
+      const colors = o.colors !== undefined && o.colors.length > 0 ? o.colors : d.colors;
+      for (let n = 0;n < count; n++)
+        this.spawn(o, d, colors);
+    }
+    update(dtMs) {
+      if (!Number.isFinite(dtMs) || dtMs <= 0)
+        return;
+      const ms = Math.min(dtMs, MAX_DT_MS);
+      for (let i = 0;i < this.count; i++) {
+        this.age[i] = this.age[i] + ms;
+        if (this.age[i] >= this.life[i]) {
+          this.moveLast(i);
+          i--;
+        } else
+          this.integrate(i, ms / 1000);
+      }
+    }
+    draw(ctx) {
+      if (this.count === 0)
+        return;
+      ctx.save();
+      for (let i = 0;i < this.count; i++)
+        this.drawOne(ctx, i);
+      ctx.restore();
+    }
+    clear() {
+      this.count = 0;
+      this.cursor = 0;
+    }
+    inspect(i) {
+      if (!(i >= 0 && i < this.count))
+        return null;
+      return {
+        kind: PARTICLE_KINDS[this.kind[i]],
+        x: this.x[i],
+        y: this.y[i],
+        vx: this.vx[i],
+        vy: this.vy[i],
+        ageMs: this.age[i],
+        lifeMs: this.life[i]
+      };
+    }
+    slot() {
+      return this.count < this.capacity ? this.count++ : this.cursor++ % this.capacity;
+    }
+    spawn(o, d, colors) {
+      const r = this.random;
+      const i = this.slot();
+      const direction = (o.angle ?? UP2) + (r() - 0.5) * (o.spread ?? d.spread);
+      const speed = (o.speed ?? d.speed) * (1 - (o.speedJitter ?? d.speedJitter) * r());
+      this.x[i] = o.x;
+      this.y[i] = o.y;
+      this.vx[i] = Math.cos(direction) * speed;
+      this.vy[i] = Math.sin(direction) * speed;
+      this.age[i] = 0;
+      this.life[i] = Math.max(1, (o.lifeMs ?? d.lifeMs) * (1 - (o.lifeJitter ?? d.lifeJitter) * r()));
+      this.size[i] = (o.size ?? d.size) * (0.7 + 0.6 * r());
+      this.rot[i] = r() * TAU2;
+      this.spin[i] = (r() - 0.5) * 2 * d.spin;
+      this.phase[i] = r() * TAU2;
+      this.gravity[i] = o.gravity ?? d.gravity;
+      this.drag[i] = o.drag ?? d.drag;
+      this.kind[i] = KIND_INDEX[o.kind];
+      this.color[i] = colors[Math.floor(r() * colors.length)] ?? d.colors[0];
+    }
+    moveLast(to) {
+      const from = this.count - 1;
+      for (const field of this.fields)
+        field[to] = field[from];
+      this.kind[to] = this.kind[from];
+      this.color[to] = this.color[from];
+      this.count--;
+    }
+    integrate(i, dt) {
+      const keep = Math.exp(-this.drag[i] * dt);
+      this.vy[i] = (this.vy[i] + this.gravity[i] * dt) * keep;
+      this.vx[i] = this.vx[i] * keep;
+      this.x[i] = this.x[i] + this.vx[i] * dt;
+      this.y[i] = this.y[i] + this.vy[i] * dt;
+      this.rot[i] = this.rot[i] + this.spin[i] * dt;
+    }
+    drawOne(ctx, i) {
+      const t = this.age[i] / this.life[i];
+      ctx.globalAlpha = t < FADE_FROM ? 1 : Math.max(0, 1 - (t - FADE_FROM) / (1 - FADE_FROM));
+      const k = this.kind[i];
+      if (k === 0)
+        this.drawSpark(ctx, i, t);
+      else if (k === 1)
+        this.drawConfetti(ctx, i);
+      else if (k === 2)
+        this.drawDust(ctx, i, t);
+      else
+        this.drawBill(ctx, i);
+    }
+    drawSpark(ctx, i, t) {
+      ctx.strokeStyle = this.color[i];
+      ctx.lineWidth = Math.max(0.5, this.size[i] * (1 - 0.6 * t));
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(this.x[i], this.y[i]);
+      ctx.lineTo(this.x[i] - this.vx[i] * SPARK_STREAK_S, this.y[i] - this.vy[i] * SPARK_STREAK_S);
+      ctx.stroke();
+    }
+    drawConfetti(ctx, i) {
+      const s = this.size[i];
+      ctx.save();
+      ctx.translate(this.x[i], this.y[i]);
+      ctx.rotate(this.rot[i]);
+      ctx.scale(1, Math.cos(this.phase[i] + this.age[i] * FLIP_RATE));
+      ctx.fillStyle = this.color[i];
+      ctx.fillRect(-s / 2, -s * 0.3, s, s * 0.6);
+      ctx.restore();
+    }
+    drawDust(ctx, i, t) {
+      ctx.globalAlpha *= 0.55 * (1 - t);
+      ctx.fillStyle = this.color[i];
+      ctx.beginPath();
+      ctx.arc(this.x[i], this.y[i], this.size[i] * (0.6 + 1.4 * t), 0, TAU2);
+      ctx.fill();
+    }
+    drawBill(ctx, i) {
+      const s = this.size[i];
+      const sway = Math.sin(this.phase[i] + this.age[i] * SWAY_RATE);
+      ctx.save();
+      ctx.translate(this.x[i] + sway * SWAY_PX, this.y[i]);
+      ctx.rotate(this.rot[i] * 0.25 + sway * 0.5);
+      ctx.scale(s, s * Math.cos(this.phase[i] + this.age[i] * FLIP_RATE * 0.6));
+      ctx.fillStyle = this.color[i];
+      ctx.fillRect(-BILL_W / 2, -BILL_H / 2, BILL_W, BILL_H);
+      ctx.strokeStyle = BILL_INK;
+      ctx.lineWidth = 1;
+      ctx.strokeRect(-BILL_W / 2 + 2, -BILL_H / 2 + 2, BILL_W - 4, BILL_H - 4);
+      ctx.fillStyle = BILL_INK;
+      ctx.beginPath();
+      ctx.arc(0, 0, 2.2, 0, TAU2);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+  var createParticles = (capacity = 512, random = Math.random) => new ParticlePool(capacity, random);
+
+  // packages/engine/src/host/juice/rings.ts
+  var TAU3 = Math.PI * 2;
+  var START_FRACTION = 0.15;
+
+  class RingPool {
+    count = 0;
+    cursor = 0;
+    cap;
+    x;
+    y;
+    age;
+    duration;
+    radius;
+    width;
+    color;
+    constructor(capacity) {
+      this.cap = Math.max(1, Math.floor(capacity));
+      this.x = new Float64Array(this.cap);
+      this.y = new Float64Array(this.cap);
+      this.age = new Float64Array(this.cap);
+      this.duration = new Float64Array(this.cap);
+      this.radius = new Float64Array(this.cap);
+      this.width = new Float64Array(this.cap);
+      this.color = new Array(this.cap).fill("");
+    }
+    get alive() {
+      return this.count;
+    }
+    spawn(x, y, spec) {
+      if (!Number.isFinite(x) || !Number.isFinite(y))
+        return;
+      const i = this.count < this.cap ? this.count++ : this.cursor++ % this.cap;
+      this.x[i] = x;
+      this.y[i] = y;
+      this.age[i] = 0;
+      this.duration[i] = Math.max(1, spec.durationMs ?? 320);
+      this.radius[i] = spec.radius ?? 48;
+      this.width[i] = spec.width ?? 6;
+      this.color[i] = spec.color ?? "#ffffff";
+    }
+    update(dtMs) {
+      if (!Number.isFinite(dtMs) || dtMs <= 0)
+        return;
+      for (let i = 0;i < this.count; i++) {
+        this.age[i] = this.age[i] + dtMs;
+        if (this.age[i] < this.duration[i])
+          continue;
+        const last = --this.count;
+        this.x[i] = this.x[last];
+        this.y[i] = this.y[last];
+        this.age[i] = this.age[last];
+        this.duration[i] = this.duration[last];
+        this.radius[i] = this.radius[last];
+        this.width[i] = this.width[last];
+        this.color[i] = this.color[last];
+        i--;
+      }
+    }
+    draw(ctx) {
+      if (this.count === 0)
+        return;
+      ctx.save();
+      for (let i = 0;i < this.count; i++) {
+        const t = this.age[i] / this.duration[i];
+        ctx.globalAlpha = (1 - t) * (1 - t);
+        ctx.strokeStyle = this.color[i];
+        ctx.lineWidth = Math.max(0.5, this.width[i] * (1 - t));
+        ctx.beginPath();
+        ctx.arc(this.x[i], this.y[i], this.radius[i] * (START_FRACTION + (1 - START_FRACTION) * ease.outCubic(t)), 0, TAU3);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+    clear() {
+      this.count = 0;
+      this.cursor = 0;
+    }
+  }
+  var createRings = (capacity = 32) => new RingPool(capacity);
+
+  // packages/engine/src/host/juice/screen.ts
+  var REDUCED_FLASH = 0.3;
+  var REDUCED_FLASH_CAP = 0.2;
+  var FULL_FLASH_CAP = 0.85;
+  var DEFAULT_FLASH_MS = 160;
+  var VISIBLE = 0.002;
+  function flashAlpha(peak, ageMs, durationMs) {
+    if (!(durationMs > 0) || ageMs >= durationMs)
+      return 0;
+    const left = 1 - Math.max(0, ageMs) / durationMs;
+    return peak * left * left;
+  }
+
+  class ScreenFlash {
+    color = "#ffffff";
+    peak = 0;
+    age = 0;
+    duration = DEFAULT_FLASH_MS;
+    reduced;
+    constructor(reducedMotion) {
+      this.reduced = reducedMotion;
+    }
+    get alpha() {
+      return flashAlpha(this.peak, this.age, this.duration);
+    }
+    trigger(color, alpha, durationMs = DEFAULT_FLASH_MS) {
+      if (!(alpha > 0))
+        return;
+      const peak = this.reduced ? Math.min(alpha * REDUCED_FLASH, REDUCED_FLASH_CAP) : Math.min(alpha, FULL_FLASH_CAP);
+      if (peak < this.alpha)
+        return;
+      this.color = color;
+      this.peak = peak;
+      this.age = 0;
+      this.duration = durationMs;
+    }
+    update(dtMs) {
+      if (Number.isFinite(dtMs) && dtMs > 0)
+        this.age += dtMs;
+    }
+    draw(ctx, width, height) {
+      const alpha = this.alpha;
+      if (alpha < VISIBLE)
+        return;
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = this.color;
+      ctx.fillRect(0, 0, width, height);
+      ctx.restore();
+    }
+    reset() {
+      this.peak = 0;
+    }
+  }
+  var createFlash = (reducedMotion = false) => new ScreenFlash(reducedMotion);
+  var TAU4 = Math.PI * 2;
+  var REDUCED_SPEED = 0.4;
+  function drawSpeedLines(ctx, intensity, o = {}) {
+    if (!(intensity > 0))
+      return;
+    const random = o.random ?? Math.random;
+    const width = o.width ?? LOGICAL_WIDTH;
+    const height = o.height ?? LOGICAL_HEIGHT;
+    const cx = o.cx ?? width / 2;
+    const cy = o.cy ?? height / 2;
+    const level = Math.min(1, intensity) * (o.reducedMotion === true ? REDUCED_SPEED : 1);
+    const outer = Math.hypot(width, height) / 2;
+    const count = Math.max(1, Math.floor(o.count ?? 28));
+    ctx.save();
+    ctx.strokeStyle = o.color ?? "#ffffff";
+    ctx.globalAlpha = 0.15 + 0.45 * level;
+    ctx.lineWidth = 1.5 + 2.5 * level;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    for (let k = 0;k < count; k++) {
+      const angle = random() * TAU4;
+      const inner = outer * (0.95 - 0.45 * level * (0.5 + 0.5 * random()));
+      ctx.moveTo(cx + Math.cos(angle) * inner, cy + Math.sin(angle) * inner);
+      ctx.lineTo(cx + Math.cos(angle) * outer, cy + Math.sin(angle) * outer);
+    }
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // packages/engine/src/host/juice/sequences.ts
+  var TAU5 = Math.PI * 2;
+  var COUNTDOWN_STEP_MS = 800;
+  var COUNTDOWN_LABELS = ["3", "2", "1", "GO"];
+  var GO_SHARE = 0.75;
+  var GO_INDEX = 3;
+  var COUNTDOWN_TOTAL_MS = GO_INDEX * COUNTDOWN_STEP_MS + COUNTDOWN_STEP_MS * GO_SHARE;
+  function countdownAt(elapsedMs, stepMs = COUNTDOWN_STEP_MS) {
+    const e = elapsedMs > 0 ? elapsedMs : 0;
+    const index = Math.min(GO_INDEX, Math.floor(e / stepMs));
+    const length = index < GO_INDEX ? stepMs : stepMs * GO_SHARE;
+    const t = (e - index * stepMs) / length;
+    return { index, label: COUNTDOWN_LABELS[index], t: clamp01(t), done: t >= 1 && index === GO_INDEX };
+  }
+  function countdownCue(prevMs, nowMs, stepMs = COUNTDOWN_STEP_MS) {
+    for (let index = GO_INDEX;index >= 0; index--) {
+      const start = index * stepMs;
+      if (prevMs < start && start <= nowMs)
+        return index;
+    }
+    return -1;
+  }
+  function drawCountdown(ctx, elapsedMs, style) {
+    const pose = countdownAt(elapsedMs);
+    if (pose.done)
+      return;
+    const go = pose.index === GO_INDEX;
+    const pop = style.reducedMotion ? 1 : lerp(go ? 2.2 : 1.8, 1, ease.outBack(pose.t / 0.3));
+    const alpha = pose.t < 0.75 ? 1 : 1 - (pose.t - 0.75) / 0.25;
+    const size = go ? 112 : 148;
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.translate(style.width / 2, style.height * 0.42);
+    ctx.strokeStyle = go ? style.palette.perfect : style.palette.great;
+    ctx.lineWidth = 6 * (1 - pose.t);
+    ctx.beginPath();
+    ctx.arc(0, 0, 70 + 90 * ease.outCubic(pose.t), 0, TAU5);
+    ctx.stroke();
+    ctx.scale(pop, pop);
+    ctx.font = `900 ${size}px ${style.font}`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.lineJoin = "round";
+    ctx.lineWidth = 16;
+    ctx.strokeStyle = style.palette.outline;
+    ctx.strokeText(pose.label, 0, 0);
+    ctx.fillStyle = go ? style.palette.perfect : style.palette.text;
+    ctx.fillText(pose.label, 0, 0);
+    ctx.restore();
+  }
+  var BANNER_ENTER_MS = 220;
+  var BANNER_EXIT_MS = 240;
+  var BANNER_HOLD_MS = 700;
+  function bannerPose(ageMs, holdMs = BANNER_HOLD_MS) {
+    if (ageMs < BANNER_ENTER_MS)
+      return { x: lerp(-1, 0, ease.outCubic(ageMs / BANNER_ENTER_MS)), alpha: 1, done: false };
+    if (ageMs < BANNER_ENTER_MS + holdMs)
+      return { x: 0, alpha: 1, done: false };
+    const p = (ageMs - BANNER_ENTER_MS - holdMs) / BANNER_EXIT_MS;
+    if (p < 1)
+      return { x: ease.inCubic(p), alpha: 1 - p * p, done: false };
+    return { x: 1, alpha: 0, done: true };
+  }
+  function drawBanner(ctx, text, color, ageMs, holdMs, style) {
+    const pose = bannerPose(ageMs, holdMs);
+    if (pose.done)
+      return;
+    const { width: w } = style;
+    const half = 30;
+    const pulse = style.reducedMotion ? 1 : 1 + 0.05 * Math.sin(ageMs / 60) * Math.max(0, 1 - ageMs / 600);
+    ctx.save();
+    ctx.globalAlpha = pose.alpha;
+    ctx.translate(w / 2 + pose.x * w * 1.2, style.height * 0.27);
+    ctx.rotate(-0.07);
+    ctx.fillStyle = style.palette.outline;
+    ctx.fillRect(-w, -half - 6, 2 * w, 2 * half + 12);
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(-w * 0.62, -half);
+    ctx.lineTo(w * 0.62, -half);
+    ctx.lineTo(w * 0.56, half);
+    ctx.lineTo(-w * 0.68, half);
+    ctx.closePath();
+    ctx.fill();
+    ctx.scale(pulse, pulse);
+    ctx.font = `900 30px ${style.font}`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = style.palette.bannerText;
+    ctx.fillText(text, 0, 2);
+    ctx.restore();
+  }
+  function transitionCover(direction, t) {
+    const p = ease.inOutCubic(t);
+    return direction === "in" ? 1 - p : p;
+  }
+  function drawTransition(ctx, cover, style) {
+    if (!(cover > 0.001))
+      return;
+    const { width: w, height: h } = style;
+    ctx.save();
+    ctx.fillStyle = style.palette.curtain;
+    if (cover >= 0.999) {
+      ctx.fillRect(0, 0, w, h);
+      ctx.restore();
+      return;
+    }
+    const radius = (1 - cover) * Math.hypot(w, h) * 0.5;
+    ctx.beginPath();
+    ctx.rect(0, 0, w, h);
+    ctx.arc(w / 2, h / 2, radius, 0, TAU5, true);
+    ctx.fill("evenodd");
+    ctx.strokeStyle = style.palette.outline;
+    ctx.lineWidth = 10;
+    ctx.beginPath();
+    ctx.arc(w / 2, h / 2, radius, 0, TAU5);
+    ctx.stroke();
+    ctx.restore();
+  }
+  var END_CARD_MS = 260;
+  var END_COUNT_DELAY_MS = 350;
+  var END_COUNT_MS = 1200;
+  var END_COUNT_END_MS = END_COUNT_DELAY_MS + END_COUNT_MS;
+  var END_SCORE_Y = 330;
+  var LAND_POP_MS = 260;
+  function countUpValue(target, elapsedMs, durationMs) {
+    if (!(durationMs > 0) || elapsedMs >= durationMs)
+      return Math.round(target);
+    if (!(elapsedMs > 0))
+      return 0;
+    return Math.round(target * ease.outCubic(elapsedMs / durationMs));
+  }
+  function roundedRect(ctx, x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+  function centred(ctx, text, y, font, color) {
+    ctx.font = font;
+    ctx.fillStyle = color;
+    ctx.fillText(text, 0, y);
+  }
+  function drawEndScreen(ctx, spec, elapsedMs, style) {
+    const { width: w, height: h, palette, font } = style;
+    const cardIn = clamp01(elapsedMs / END_CARD_MS);
+    const pop = style.reducedMotion ? 1 : lerp(0.85, 1, ease.outBack(cardIn));
+    const sinceLand = elapsedMs - END_COUNT_END_MS;
+    const land = style.reducedMotion || sinceLand < 0 ? 1 : lerp(1.18, 1, ease.outCubic(sinceLand / LAND_POP_MS));
+    ctx.save();
+    ctx.globalAlpha = 0.7 * clamp01(elapsedMs / 200);
+    ctx.fillStyle = palette.overlay;
+    ctx.fillRect(0, 0, w, h);
+    ctx.globalAlpha = cardIn;
+    ctx.translate(w / 2, h / 2);
+    ctx.scale(pop, pop);
+    ctx.translate(0, -h / 2);
+    roundedRect(ctx, -w / 2 + 28, 190, w - 56, 250, 14);
+    ctx.fillStyle = palette.panel;
+    ctx.fill();
+    ctx.strokeStyle = spec.won === true ? palette.perfect : palette.great;
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    centred(ctx, spec.title, 232, `800 26px ${font}`, palette.great);
+    centred(ctx, spec.label ?? "FINAL SCORE", 274, `700 12px ${font}`, palette.ring);
+    ctx.save();
+    ctx.translate(0, END_SCORE_Y);
+    ctx.scale(land, land);
+    centred(ctx, String(countUpValue(spec.score, elapsedMs - END_COUNT_DELAY_MS, END_COUNT_MS)), 0, `900 64px ${font}`, palette.perfect);
+    ctx.restore();
+    if (spec.subtitle !== undefined)
+      centred(ctx, spec.subtitle, 398, `500 15px ${font}`, palette.text);
+    ctx.restore();
+  }
+
+  // packages/engine/src/host/juice/texts.ts
+  var POP_MS = 180;
+  var POP_SHARE = 0.3;
+  var POP_FROM = 0.3;
+  var POP_PEAK = 1.3;
+  var FADE_FROM2 = 0.6;
+  function floatingTextPose(ageMs, durationMs) {
+    const pop = Math.min(POP_MS, durationMs * POP_SHARE);
+    const p = pop > 0 ? ageMs / pop : 1;
+    let scale = 1;
+    if (p < 0.5)
+      scale = lerp(POP_FROM, POP_PEAK, ease.outQuad(p / 0.5));
+    else if (p < 1)
+      scale = lerp(POP_PEAK, 1, ease.inOutQuad((p - 0.5) / 0.5));
+    const t = durationMs > 0 ? clamp01(ageMs / durationMs) : 1;
+    const alpha = t < FADE_FROM2 ? 1 : clamp01(1 - (t - FADE_FROM2) / (1 - FADE_FROM2));
+    return { scale, alpha, rise: ease.outCubic(t) };
+  }
+
+  class TextPool {
+    count = 0;
+    cursor = 0;
+    cap;
+    font;
+    text;
+    color;
+    outline;
+    nums;
+    constructor(capacity, font) {
+      this.cap = Math.max(1, Math.floor(capacity));
+      this.font = font;
+      this.text = new Array(this.cap).fill("");
+      this.color = new Array(this.cap).fill("");
+      this.outline = new Array(this.cap).fill("");
+      this.nums = new Float64Array(this.cap * 6);
+    }
+    get alive() {
+      return this.count;
+    }
+    spawn(text, x, y, spec) {
+      if (text.length === 0 || !Number.isFinite(x) || !Number.isFinite(y))
+        return;
+      const i = this.count < this.cap ? this.count++ : this.cursor++ % this.cap;
+      this.text[i] = text;
+      this.color[i] = spec.color ?? "#ffffff";
+      this.outline[i] = spec.outline ?? "#0a1c15";
+      const o = i * 6;
+      this.nums[o] = x;
+      this.nums[o + 1] = y;
+      this.nums[o + 2] = -Math.max(0, spec.delayMs ?? 0);
+      this.nums[o + 3] = Math.max(1, spec.durationMs ?? 800);
+      this.nums[o + 4] = spec.size ?? 26;
+      this.nums[o + 5] = spec.rise ?? 48;
+    }
+    update(dtMs) {
+      if (!Number.isFinite(dtMs) || dtMs <= 0)
+        return;
+      for (let i = 0;i < this.count; i++) {
+        const o = i * 6;
+        this.nums[o + 2] = this.nums[o + 2] + dtMs;
+        if (this.nums[o + 2] < this.nums[o + 3])
+          continue;
+        const last = --this.count;
+        this.text[i] = this.text[last];
+        this.color[i] = this.color[last];
+        this.outline[i] = this.outline[last];
+        this.nums.copyWithin(o, last * 6, last * 6 + 6);
+        i--;
+      }
+    }
+    draw(ctx) {
+      if (this.count === 0)
+        return;
+      ctx.save();
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.lineJoin = "round";
+      for (let i = 0;i < this.count; i++)
+        this.drawOne(ctx, i);
+      ctx.restore();
+    }
+    clear() {
+      this.count = 0;
+      this.cursor = 0;
+    }
+    drawOne(ctx, i) {
+      const o = i * 6;
+      if (this.nums[o + 2] < 0)
+        return;
+      const size = this.nums[o + 4];
+      const pose = floatingTextPose(this.nums[o + 2], this.nums[o + 3]);
+      ctx.save();
+      ctx.globalAlpha = pose.alpha;
+      ctx.translate(this.nums[o], this.nums[o + 1] - this.nums[o + 5] * pose.rise);
+      ctx.scale(pose.scale, pose.scale);
+      ctx.font = `800 ${size}px ${this.font}`;
+      ctx.lineWidth = Math.max(2, size * 0.2);
+      ctx.strokeStyle = this.outline[i];
+      ctx.strokeText(this.text[i], 0, 0);
+      ctx.fillStyle = this.color[i];
+      ctx.fillText(this.text[i], 0, 0);
+      ctx.restore();
+    }
+  }
+  var createFloatingTexts = (capacity = 24, font = "sans-serif") => new TextPool(capacity, font);
+
+  // packages/engine/src/host/juice/tween.ts
+  function drive(tween, nowMs) {
+    const { spec } = tween;
+    const elapsed = nowMs - tween.startMs - (spec.delayMs ?? 0);
+    if (elapsed < 0)
+      return true;
+    const duration = Math.max(0, spec.durationMs);
+    const t = duration === 0 ? 1 : Math.min(1, elapsed / duration);
+    const curve = spec.ease ?? ease.outCubic;
+    spec.onUpdate(spec.from + (spec.to - spec.from) * curve(t));
+    if (t < 1)
+      return true;
+    spec.onComplete?.();
+    return false;
+  }
+  function createTweens(startMs = 0) {
+    const list = [];
+    let now = startMs;
+    let nextId = 1;
+    return {
+      add(spec) {
+        const id = nextId++;
+        list.push({ id, spec, startMs: now, cancelled: false });
+        return id;
+      },
+      cancel(id) {
+        const tween = list.find((t) => t.id === id && !t.cancelled);
+        if (tween === undefined)
+          return false;
+        tween.cancelled = true;
+        return true;
+      },
+      update(nowMs) {
+        if (Number.isFinite(nowMs))
+          now = Math.max(now, nowMs);
+        const count = list.length;
+        let write = 0;
+        for (let read = 0;read < count; read++) {
+          const tween = list[read];
+          if (!tween.cancelled && drive(tween, now))
+            list[write++] = tween;
+        }
+        for (let read = count;read < list.length; read++)
+          list[write++] = list[read];
+        list.length = write;
+      },
+      clear() {
+        list.length = 0;
+      },
+      get active() {
+        let n = 0;
+        for (const tween of list)
+          if (!tween.cancelled)
+            n++;
+        return n;
+      },
+      get nowMs() {
+        return now;
+      }
+    };
+  }
+
+  // packages/engine/src/host/juice/juice.ts
+  var NONE2 = Object.freeze([]);
+  var MAX_DT_MS2 = 250;
+  var TICK_GAP_MS = 55;
+  var DEFAULT_TRANSITION_MS = 450;
+  var tapAt = (event) => ({ type: "tap", x: event.x, y: event.y });
+
+  class JuiceKit {
+    reducedMotion;
+    palette;
+    particles;
+    rings = createRings();
+    texts;
+    camera;
+    flash;
+    tweens = createTweens();
+    overlayParticles;
+    overlayRings = createRings(8);
+    time = 0;
+    speedLevel = 0;
+    style;
+    speedOptions;
+    countdownAge = Number.NaN;
+    countdownPrev = -1;
+    bannerAge = Number.NaN;
+    bannerText = "";
+    bannerColor;
+    transitionAge = Number.NaN;
+    transitionMs = DEFAULT_TRANSITION_MS;
+    direction = "in";
+    end = null;
+    endAge = 0;
+    endValue = -1;
+    endLastTick = Number.NEGATIVE_INFINITY;
+    landed = false;
+    o;
+    sound;
+    haptics;
+    onInput;
+    constructor(o) {
+      const random = o.random ?? Math.random;
+      this.o = o;
+      this.reducedMotion = o.reducedMotion ?? prefersReducedMotion();
+      this.palette = mergePalette(BATON_PALETTE, o.palette);
+      const font = o.font ?? DEFAULT_FONT;
+      this.particles = createParticles(o.particleCapacity ?? 512, random);
+      this.overlayParticles = createParticles(128, random);
+      this.texts = createFloatingTexts(24, font);
+      this.camera = createCamera({ reducedMotion: this.reducedMotion, random });
+      this.flash = createFlash(this.reducedMotion);
+      this.sound = o.sound === undefined ? sharedAudioBus() : o.sound;
+      this.haptics = o.haptics === undefined ? sharedHaptics() : o.haptics;
+      this.onInput = o.onInput === undefined ? tapAt : o.onInput;
+      this.bannerColor = this.palette.banner;
+      this.style = { palette: this.palette, font, width: LOGICAL_WIDTH, height: LOGICAL_HEIGHT, reducedMotion: this.reducedMotion };
+      this.speedOptions = { random, color: this.palette.text, reducedMotion: this.reducedMotion };
+    }
+    get timeMs() {
+      return this.time;
+    }
+    update(frame) {
+      this.advance(frame.dtMs);
+      let found = null;
+      if (this.onInput !== null) {
+        for (const input of frame.inputs) {
+          const fb = this.onInput(input);
+          if (fb === null)
+            continue;
+          this.trigger(fb);
+          (found ??= []).push(fb);
+        }
+      }
+      for (const fb of collectFeedback(this.o.detect, frame.before, frame.steps)) {
+        this.trigger(fb);
+        (found ??= []).push(fb);
+      }
+      return found ?? NONE2;
+    }
+    advance(dtMs) {
+      const dt = Number.isFinite(dtMs) && dtMs > 0 ? Math.min(dtMs, MAX_DT_MS2) : 0;
+      this.time += dt;
+      this.particles.update(dt);
+      this.rings.update(dt);
+      this.overlayParticles.update(dt);
+      this.overlayRings.update(dt);
+      this.texts.update(dt);
+      this.camera.update(dt, this.time);
+      this.flash.update(dt);
+      this.tweens.update(this.time);
+      this.bannerAge += dt;
+      this.transitionAge += dt;
+      this.advanceCountdown(dt);
+      this.advanceEnd(dt);
+    }
+    trigger(feedback) {
+      const base = planFeedback(feedback, this.palette);
+      this.play(this.o.customize === undefined ? base : this.o.customize(feedback, base));
+    }
+    render(ctx, scene, hud) {
+      ctx.save();
+      this.camera.apply(ctx);
+      scene();
+      this.rings.draw(ctx);
+      this.particles.draw(ctx);
+      this.texts.draw(ctx);
+      ctx.restore();
+      drawSpeedLines(ctx, this.speedLevel, this.speedOptions);
+      this.speedLevel = 0;
+      hud?.();
+      this.renderOverlays(ctx);
+    }
+    countdown() {
+      this.countdownAge = 0;
+      this.countdownPrev = -1;
+    }
+    banner(text, color = this.palette.banner) {
+      this.bannerText = text;
+      this.bannerColor = color;
+      this.bannerAge = 0;
+    }
+    transition(direction, durationMs = DEFAULT_TRANSITION_MS) {
+      this.direction = direction;
+      this.transitionMs = Math.max(1, durationMs);
+      this.transitionAge = 0;
+    }
+    endScreen(spec) {
+      this.end = spec;
+      this.endAge = 0;
+      this.endValue = -1;
+      this.endLastTick = Number.NEGATIVE_INFINITY;
+      this.landed = false;
+    }
+    speed(intensity) {
+      if (Number.isFinite(intensity))
+        this.speedLevel = Math.max(this.speedLevel, intensity);
+    }
+    reset() {
+      this.particles.clear();
+      this.rings.clear();
+      this.overlayParticles.clear();
+      this.overlayRings.clear();
+      this.texts.clear();
+      this.camera.reset();
+      this.flash.reset();
+      this.tweens.clear();
+      this.speedLevel = 0;
+      this.end = null;
+      this.countdownAge = Number.NaN;
+      this.bannerAge = Number.NaN;
+      this.transitionAge = Number.NaN;
+    }
+    play(plan) {
+      const { x, y } = plan;
+      for (const burst of plan.bursts)
+        this.particles.emit({ ...burst, x, y });
+      if (plan.ring !== null)
+        this.rings.spawn(x, y, plan.ring);
+      for (const t of plan.texts) {
+        this.texts.spawn(t.text, x, y + t.dy, { color: t.color, size: t.size, durationMs: t.durationMs, delayMs: t.delayMs, outline: this.palette.outline });
+      }
+      this.camera.addTrauma(plan.shake);
+      this.camera.punch(plan.zoom, x, y);
+      if (plan.flash !== null)
+        this.flash.trigger(plan.flash.color, plan.flash.alpha);
+      if (plan.banner !== null)
+        this.banner(plan.banner.text, plan.banner.color);
+      if (plan.sound !== null)
+        this.sound?.play(plan.sound.name, { pitch: plan.sound.pitch, step: plan.sound.step });
+      if (plan.haptic !== null)
+        this.haptics?.play(plan.haptic, this.time);
+    }
+    advanceCountdown(dt) {
+      if (Number.isNaN(this.countdownAge))
+        return;
+      this.countdownAge += dt;
+      const cue = countdownCue(this.countdownPrev, this.countdownAge);
+      this.countdownPrev = this.countdownAge;
+      if (cue === 3) {
+        this.sound?.play("go");
+        this.goCannons();
+        this.flash.trigger(this.palette.flash, 0.25);
+      } else if (cue >= 0)
+        this.sound?.play("countdown");
+      if (cue >= 0)
+        this.haptics?.play("countdown", this.time);
+      if (countdownAt(this.countdownAge).done)
+        this.countdownAge = Number.NaN;
+    }
+    goCannons() {
+      const y = LOGICAL_HEIGHT * 0.62;
+      const colors = this.palette.confetti;
+      this.overlayParticles.emit({ kind: "confetti", x: 0, y, count: 24, colors, speed: 760, angle: -Math.PI / 3, spread: 0.5 });
+      this.overlayParticles.emit({ kind: "confetti", x: LOGICAL_WIDTH, y, count: 24, colors, speed: 760, angle: -2 * Math.PI / 3, spread: 0.5 });
+    }
+    advanceEnd(dt) {
+      const spec = this.end;
+      if (spec === null)
+        return;
+      const age = this.endAge += dt;
+      const value = countUpValue(spec.score, age - END_COUNT_DELAY_MS, END_COUNT_MS);
+      if (value !== this.endValue && age - this.endLastTick >= TICK_GAP_MS && age < END_COUNT_END_MS) {
+        this.sound?.play("tick", { pitch: 1 + 0.5 * Math.min(1, (age - END_COUNT_DELAY_MS) / END_COUNT_MS) });
+        this.endLastTick = age;
+      }
+      this.endValue = value;
+      if (this.landed || age < END_COUNT_END_MS)
+        return;
+      this.landed = true;
+      const x = LOGICAL_WIDTH / 2;
+      this.overlayRings.spawn(x, END_SCORE_Y, { radius: 92, color: this.palette.perfect, durationMs: 420, width: 7 });
+      this.overlayParticles.emit({ kind: spec.won === true ? "confetti" : "spark", x, y: END_SCORE_Y, count: 24, colors: [this.palette.perfect, this.palette.spark] });
+      this.sound?.play("good", { pitch: 1.5 });
+      this.haptics?.play("success", this.time);
+    }
+    renderOverlays(ctx) {
+      const { width, height } = this.style;
+      if (this.bannerAge >= BANNER_ENTER_MS + BANNER_HOLD_MS + BANNER_EXIT_MS)
+        this.bannerAge = Number.NaN;
+      if (!Number.isNaN(this.bannerAge))
+        drawBanner(ctx, this.bannerText, this.bannerColor, this.bannerAge, BANNER_HOLD_MS, this.style);
+      if (!Number.isNaN(this.countdownAge))
+        drawCountdown(ctx, this.countdownAge, this.style);
+      if (this.end !== null)
+        drawEndScreen(ctx, this.end, this.endAge, this.style);
+      this.overlayRings.draw(ctx);
+      this.overlayParticles.draw(ctx);
+      this.flash.draw(ctx, width, height);
+      if (Number.isNaN(this.transitionAge))
+        return;
+      const t = this.transitionAge / this.transitionMs;
+      drawTransition(ctx, transitionCover(this.direction, t), this.style);
+      if (t >= 1 && this.direction === "in")
+        this.transitionAge = Number.NaN;
+    }
+  }
+  var createJuice = (options = {}) => new JuiceKit(options);
+  // packages/engine/src/host/juice/spring.ts
+  var SPRING = {
+    snappy: { frequency: 4, damping: 0.85 },
+    bouncy: { frequency: 3, damping: 0.4 },
+    wobbly: { frequency: 2, damping: 0.2 },
+    gentle: { frequency: 1.5, damping: 1 }
+  };
+  var MAX_STEP_MS = 250;
+  var CRITICAL_BAND = 0.0001;
+  function solve(x, v, omega, zeta, t) {
+    if (Math.abs(zeta - 1) < CRITICAL_BAND) {
+      const c2 = v + omega * x;
+      const e = Math.exp(-omega * t);
+      return { value: (x + c2 * t) * e, velocity: (c2 - omega * (x + c2 * t)) * e };
+    }
+    if (zeta < 1) {
+      const wd = omega * Math.sqrt(1 - zeta * zeta);
+      const a = zeta * omega;
+      const c2 = (v + a * x) / wd;
+      const e = Math.exp(-a * t);
+      const cos = Math.cos(wd * t);
+      const sin = Math.sin(wd * t);
+      return {
+        value: e * (x * cos + c2 * sin),
+        velocity: e * ((c2 * wd - a * x) * cos - (x * wd + a * c2) * sin)
+      };
+    }
+    const root = Math.sqrt(zeta * zeta - 1);
+    const r1 = -omega * (zeta - root);
+    const r2 = -omega * (zeta + root);
+    const c2 = (v - r1 * x) / (r2 - r1);
+    const c1 = x - c2;
+    const e1 = Math.exp(r1 * t);
+    const e2 = Math.exp(r2 * t);
+    return { value: c1 * e1 + c2 * e2, velocity: r1 * c1 * e1 + r2 * c2 * e2 };
+  }
+  function stepSpring(state, target, config, dtMs) {
+    if (!Number.isFinite(dtMs) || dtMs <= 0)
+      return state;
+    const omega = 2 * Math.PI * Math.max(0.01, config.frequency);
+    const zeta = Math.max(0, config.damping);
+    const t = Math.min(dtMs, MAX_STEP_MS) / 1000;
+    const next = solve(state.value - target, state.velocity, omega, zeta, t);
+    return { value: next.value + target, velocity: next.velocity };
+  }
+  var MIN_SQUASH = -0.9;
+  var MAX_STRETCH = 3;
+  function squashStretch(amount) {
+    if (!Number.isFinite(amount))
+      return { sx: 1, sy: 1 };
+    const sy = 1 + clamp(amount, MIN_SQUASH, MAX_STRETCH);
+    return { sx: 1 / sy, sy };
+  }
+  function velocityStretch(vx, vy, factor, max) {
+    const speed = Math.hypot(vx, vy);
+    if (!(speed > 0) || !Number.isFinite(speed))
+      return { angle: 0, sx: 1, sy: 1 };
+    const s = Math.min(speed * factor, max);
+    return { angle: Math.atan2(vy, vx), sx: 1 + s, sy: 1 / (1 + s) };
+  }
+  // packages/engine/src/host/juice/trail.ts
+  class TrailBuffer {
+    head = 0;
+    size = 0;
+    cap;
+    lifeMs;
+    points;
+    constructor(capacity, lifeMs) {
+      this.cap = Math.max(2, Math.floor(capacity));
+      this.lifeMs = Math.max(1, lifeMs);
+      this.points = new Float64Array(this.cap * 3);
+    }
+    get length() {
+      return this.size;
+    }
+    push(x, y, nowMs) {
+      if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(nowMs))
+        return;
+      const o = this.head * 3;
+      this.points[o] = x;
+      this.points[o + 1] = y;
+      this.points[o + 2] = nowMs;
+      this.head = (this.head + 1) % this.cap;
+      this.size = Math.min(this.cap, this.size + 1);
+    }
+    draw(ctx, nowMs, style) {
+      const first = this.firstLive(nowMs);
+      const live = this.size - first;
+      if (live < 2)
+        return;
+      ctx.save();
+      ctx.lineCap = "round";
+      ctx.strokeStyle = style.color;
+      for (let k = first + 1;k < this.size; k++) {
+        const a = this.offset(k - 1);
+        const b = this.offset(k);
+        const along = (k - first) / (live - 1);
+        ctx.globalAlpha = along * (1 - (nowMs - this.points[b + 2]) / this.lifeMs);
+        ctx.lineWidth = Math.max(0.5, style.width * along);
+        ctx.beginPath();
+        ctx.moveTo(this.points[a], this.points[a + 1]);
+        ctx.lineTo(this.points[b], this.points[b + 1]);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+    clear() {
+      this.head = 0;
+      this.size = 0;
+    }
+    offset(k) {
+      return (this.head - this.size + k + this.cap) % this.cap * 3;
+    }
+    firstLive(nowMs) {
+      let k = 0;
+      while (k < this.size && nowMs - this.points[this.offset(k) + 2] >= this.lifeMs)
+        k++;
+      return k;
+    }
+  }
+  var createTrail = (capacity = 24, lifeMs = 220) => new TrailBuffer(capacity, lifeMs);
+  // packages/engine/demo/juice/main.ts
+  var P2 = BATON_PALETTE;
+  var COIN = { x: 180, y: 300 };
+  var STEP_MS = 1000 / 60;
+  var PREROLL_MS = 400;
+  var params = new URLSearchParams(location.search);
+  var frozen = params.has("effect");
+  function seeded(seed) {
+    let a = seed >>> 0;
+    return () => {
+      a = a + 1831565813 >>> 0;
+      let t = Math.imul(a ^ a >>> 15, a | 1);
+      t ^= t + Math.imul(t ^ t >>> 7, t | 61);
+      return ((t ^ t >>> 14) >>> 0) / 4294967296;
+    };
+  }
+  var score = (demo, tier, value) => {
+    demo.score += value;
+    demo.juice.trigger({ type: "score", tier, value, ...COIN });
+  };
+  var ACTIONS = {
+    tap: { group: "Feedback", label: "Tap", run: (d) => d.juice.trigger({ type: "tap", x: 110, y: 430 }) },
+    good: { group: "Feedback", label: "Good +10", run: (d) => score(d, "good", 10) },
+    great: { group: "Feedback", label: "Great +12", run: (d) => score(d, "great", 12) },
+    perfect: { group: "Feedback", label: "Perfect +15", run: (d) => score(d, "perfect", 15) },
+    hit: { group: "Feedback", label: "Hit", run: (d) => d.juice.trigger({ type: "hit", strength: 1, ...COIN }) },
+    miss: { group: "Feedback", label: "Miss", run: (d) => d.juice.trigger({ type: "miss", ...COIN }) },
+    combo: { group: "Feedback", label: "Combo +1", run: (d) => d.juice.trigger({ type: "combo", count: d.combo = Math.max(2, d.combo + 1), ...COIN }) },
+    gameover: { group: "Feedback", label: "Game over", run: (d) => d.juice.trigger({ type: "gameover", ...COIN }) },
+    victory: { group: "Feedback", label: "Victory", run: (d) => d.juice.trigger({ type: "gameover", won: true, x: 180, y: 520 }) },
+    countdown: { group: "Sequences", label: "3, 2, 1, GO", run: (d) => d.juice.countdown() },
+    banner: { group: "Sequences", label: "Streak banner", run: (d) => d.juice.banner("COMBO x7") },
+    "transition-out": { group: "Sequences", label: "Exit", run: (d) => d.juice.transition("out") },
+    "transition-in": { group: "Sequences", label: "Entry", run: (d) => d.juice.transition("in") },
+    end: { group: "Sequences", label: "End screen", run: (d) => d.juice.endScreen({ title: "TIME UP", score: Math.max(d.score, 1240), subtitle: "12 passes, 4 centered" }) },
+    sparks: { group: "Effects", label: "Sparks", run: (d) => d.juice.particles.emit({ kind: "spark", ...COIN, count: 40 }) },
+    confetti: { group: "Effects", label: "Confetti", run: (d) => d.juice.particles.emit({ kind: "confetti", x: 180, y: 600, count: 90, spread: 1.1, speed: 820, colors: P2.confetti }) },
+    dust: { group: "Effects", label: "Dust", run: (d) => d.juice.particles.emit({ kind: "dust", x: 180, y: 560, count: 16, angle: -Math.PI / 2, spread: Math.PI }) },
+    bills: { group: "Effects", label: "Bills", run: (d) => d.juice.particles.emit({ kind: "bill", x: 180, y: 90, count: 34, angle: Math.PI / 2, spread: 2.6, speed: 200, gravity: 110 }) },
+    ring: { group: "Effects", label: "Impact ring", run: (d) => d.juice.rings.spawn(COIN.x, COIN.y, { radius: 130, color: P2.perfect, durationMs: 520, width: 10 }) },
+    shake: { group: "Effects", label: "Shake", run: (d) => d.juice.camera.addTrauma(0.75) },
+    zoom: { group: "Effects", label: "Impact zoom", run: (d) => d.juice.camera.punch(0.12, COIN.x, COIN.y, 70, 320) },
+    flash: { group: "Effects", label: "Flash", run: (d) => d.juice.flash.trigger("#ffffff", 0.6) },
+    text: {
+      group: "Effects",
+      label: "Floating text",
+      run: (d) => {
+        d.juice.texts.spawn("+15", COIN.x, COIN.y - 30, { color: P2.perfect, size: 36 });
+        d.juice.texts.spawn("CENTERED", COIN.x, COIN.y - 70, { color: P2.great, size: 24, durationMs: 1000 });
+      }
+    },
+    speed: { group: "Effects", label: "Speed lines", run: (d) => d.speedUntil = d.juice.timeMs + 1400 },
+    spring: { group: "Motion", label: "Spring squash", run: (d) => d.spring = { value: d.spring.value, velocity: d.spring.velocity - 9 } }
+  };
+  function createDemo(reduced, random) {
+    const quiet = frozen ? { sound: null, haptics: null } : {};
+    return {
+      juice: createJuice({ reducedMotion: reduced, random, ...quiet }),
+      trail: createTrail(28, 260),
+      score: 0,
+      combo: 0,
+      spring: { value: 0, velocity: 0 },
+      speedUntil: 0
+    };
+  }
+  var orbAt = (ms) => ({
+    x: 180 + 120 * Math.sin(ms * 0.0017),
+    y: 480 + 70 * Math.sin(ms * 0.0029)
+  });
+  function step(demo, dt) {
+    demo.juice.advance(dt);
+    demo.spring = stepSpring(demo.spring, 0, SPRING.wobbly, dt);
+    const t = demo.juice.timeMs;
+    const orb = orbAt(t);
+    demo.trail.push(orb.x, orb.y, t);
+    const left = demo.speedUntil - t;
+    if (left > 0)
+      demo.juice.speed(Math.min(1, left / 600));
+  }
+  function drawBackdrop(ctx) {
+    const sky = ctx.createLinearGradient(0, 0, 0, LOGICAL_HEIGHT);
+    sky.addColorStop(0, P2.panel);
+    sky.addColorStop(1, P2.overlay);
+    ctx.fillStyle = sky;
+    ctx.fillRect(-40, -40, LOGICAL_WIDTH + 80, LOGICAL_HEIGHT + 80);
+    ctx.strokeStyle = "rgba(138, 240, 180, 0.08)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let x = 0;x <= LOGICAL_WIDTH; x += 40) {
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, LOGICAL_HEIGHT);
+    }
+    for (let y = 0;y <= LOGICAL_HEIGHT; y += 40) {
+      ctx.moveTo(0, y);
+      ctx.lineTo(LOGICAL_WIDTH, y);
+    }
+    ctx.stroke();
+  }
+  function drawCoin(ctx) {
+    ctx.fillStyle = "#b8893a";
+    ctx.beginPath();
+    ctx.arc(COIN.x, COIN.y + 4, 38, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = P2.perfect;
+    ctx.beginPath();
+    ctx.arc(COIN.x, COIN.y, 38, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = P2.outline;
+    ctx.font = "900 36px Manrope, system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("B", COIN.x, COIN.y + 2);
+  }
+  function drawOrb(ctx, demo) {
+    const t = demo.juice.timeMs;
+    demo.trail.draw(ctx, t, { color: P2.great, width: 18 });
+    const now = orbAt(t);
+    const before = orbAt(t - STEP_MS);
+    const stretch = velocityStretch((now.x - before.x) * 60, (now.y - before.y) * 60, 0.0012, 0.35);
+    const squash = squashStretch(demo.spring.value);
+    ctx.save();
+    ctx.translate(now.x, now.y);
+    ctx.scale(squash.sx, squash.sy);
+    ctx.rotate(stretch.angle);
+    ctx.scale(stretch.sx, stretch.sy);
+    ctx.fillStyle = P2.great;
+    ctx.beginPath();
+    ctx.arc(0, 0, 16, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = P2.text;
+    ctx.beginPath();
+    ctx.arc(5, -5, 5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+  function drawHud(ctx, demo) {
+    ctx.fillStyle = "rgba(10, 28, 21, 0.85)";
+    ctx.fillRect(0, 0, LOGICAL_WIDTH, 64);
+    ctx.textBaseline = "alphabetic";
+    ctx.fillStyle = P2.good;
+    ctx.font = "700 12px 'DM Sans', system-ui, sans-serif";
+    ctx.textAlign = "left";
+    ctx.fillText("SCORE", 16, 24);
+    ctx.textAlign = "right";
+    ctx.fillText("COMBO", LOGICAL_WIDTH - 16, 24);
+    ctx.fillStyle = P2.text;
+    ctx.font = "800 24px Manrope, system-ui, sans-serif";
+    ctx.fillText(`x${demo.combo}`, LOGICAL_WIDTH - 16, 52);
+    ctx.textAlign = "left";
+    ctx.fillText(String(demo.score), 16, 52);
+  }
+  function paint(canvas, demo) {
+    const ctx = canvas.getContext("2d");
+    if (ctx === null)
+      return;
+    const ratio = window.devicePixelRatio || 1;
+    canvas.width = LOGICAL_WIDTH * ratio;
+    canvas.height = LOGICAL_HEIGHT * ratio;
+    ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+    demo.juice.render(ctx, () => {
+      drawBackdrop(ctx);
+      drawCoin(ctx);
+      drawOrb(ctx, demo);
+    }, () => drawHud(ctx, demo));
+  }
+  var CURVES = ["outCubic", "outBack", "outElastic", "outBounce", "inOutSine", "inExpo"];
+  function paintCurves(canvas, timeMs) {
+    const ctx = canvas.getContext("2d");
+    if (ctx === null)
+      return;
+    const ratio = window.devicePixelRatio || 1;
+    const w = 360;
+    const h = 170;
+    canvas.width = w * ratio;
+    canvas.height = h * ratio;
+    ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+    const p = timeMs % 1600 / 1200;
+    CURVES.forEach((name, i) => {
+      const ox = 8 + i % 3 * 118;
+      const oy = 10 + Math.floor(i / 3) * 82;
+      ctx.strokeStyle = "rgba(237, 244, 235, 0.18)";
+      ctx.strokeRect(ox, oy, 108, 62);
+      ctx.strokeStyle = P2.great;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      for (let k = 0;k <= 40; k++) {
+        const x = ox + k / 40 * 108;
+        const y = oy + 52 - ease[name](k / 40) * 42;
+        if (k === 0)
+          ctx.moveTo(x, y);
+        else
+          ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+      ctx.fillStyle = P2.perfect;
+      ctx.beginPath();
+      ctx.arc(ox + Math.min(1, p) * 108, oy + 52 - ease[name](p) * 42, 4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = P2.ring;
+      ctx.font = "600 11px 'DM Sans', system-ui, sans-serif";
+      ctx.fillText(name, ox + 4, oy + 74);
+    });
+  }
+  function element(id) {
+    const found = document.getElementById(id);
+    if (found === null)
+      throw new Error(`demo: missing #${id}`);
+    return found;
+  }
+  function buildButtons(container, onPick) {
+    const groups = new Map;
+    for (const [name, action] of Object.entries(ACTIONS)) {
+      let group = groups.get(action.group);
+      if (group === undefined) {
+        const section = document.createElement("section");
+        const title = document.createElement("h2");
+        title.textContent = action.group;
+        group = document.createElement("div");
+        group.className = "buttons";
+        section.append(title, group);
+        container.append(section);
+        groups.set(action.group, group);
+      }
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = action.label;
+      button.dataset.effect = name;
+      button.addEventListener("click", () => onPick(name));
+      group.append(button);
+    }
+  }
+  function freeze(stage, curves) {
+    const name = params.get("effect") ?? "";
+    const at = Number(params.get("t") ?? "0");
+    const demo = createDemo(params.get("reduced") === "1", seeded(Number(params.get("seed") ?? "7")));
+    for (let t = 0;t < PREROLL_MS; t += STEP_MS)
+      step(demo, STEP_MS);
+    demo.score = 1200;
+    demo.combo = 6;
+    ACTIONS[name]?.run(demo);
+    for (let t = 0;t + STEP_MS <= at; t += STEP_MS)
+      step(demo, STEP_MS);
+    const rest = at % STEP_MS;
+    if (rest > 0)
+      step(demo, rest);
+    paint(stage, demo);
+    paintCurves(curves, at);
+    element("status").textContent = `frozen: ${name || "none"} at ${at} ms`;
+    document.body.dataset.ready = "1";
+  }
+  function live(stage, curves) {
+    const audio = sharedAudioBus();
+    const haptics = sharedHaptics();
+    const reducedBox = element("reduced");
+    reducedBox.checked = prefersReducedMotion();
+    let demo = createDemo(reducedBox.checked, Math.random);
+    reducedBox.addEventListener("change", () => demo = createDemo(reducedBox.checked, Math.random));
+    buildButtons(element("controls"), (name) => {
+      audio.unlock();
+      ACTIONS[name]?.run(demo);
+    });
+    stage.addEventListener("pointerdown", (event) => {
+      audio.unlock();
+      const rect = stage.getBoundingClientRect();
+      const x = (event.clientX - rect.left) / rect.width * LOGICAL_WIDTH;
+      const y = (event.clientY - rect.top) / rect.height * LOGICAL_HEIGHT;
+      demo.juice.trigger({ type: "tap", x, y });
+      demo.spring = { value: demo.spring.value, velocity: demo.spring.velocity - 6 };
+    });
+    const mute = element("mute");
+    const volume = element("volume");
+    const buzz = element("haptics");
+    mute.checked = audio.muted;
+    volume.value = String(Math.round(audio.volume * 100));
+    buzz.checked = haptics.enabled;
+    mute.addEventListener("change", () => audio.setMuted(mute.checked));
+    volume.addEventListener("input", () => audio.setVolume(Number(volume.value) / 100));
+    buzz.addEventListener("change", () => haptics.setEnabled(buzz.checked));
+    const status = element("status");
+    let last = performance.now();
+    const frame = (now) => {
+      step(demo, Math.min(100, now - last));
+      last = now;
+      paint(stage, demo);
+      paintCurves(curves, now);
+      status.textContent = `audio: ${audio.status}${audio.muted ? " (muted)" : ""} · haptics: ${haptics.supported ? haptics.enabled ? "on" : "off" : "unsupported"} · reduced motion: ${demo.juice.reducedMotion ? "yes" : "no"}`;
+      requestAnimationFrame(frame);
+    };
+    requestAnimationFrame(frame);
+  }
+  var stage = element("stage");
+  var curves = element("curves");
+  if (frozen) {
+    buildButtons(element("controls"), () => {});
+    freeze(stage, curves);
+  } else
+    live(stage, curves);
+})();
+</script>
+</body>
+</html>

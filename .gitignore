@@ -1,0 +1,25 @@
+node_modules/
+dist/
+target/
+.anchor/
+test-ledger/
+coverage/
+*.tsbuildinfo
+.DS_Store
+
+# Aucune clé dans le dépôt
+.env
+.env.*
+*.pem
+*.key
+*-keypair.json
+keys/
+
+# Copies brutes du site baton.meme : données de recherche, lourdes, non publiées
+research/site/html/
+
+# Médias copiés du web pour la recherche : on les retrouve par leur manifeste, on ne les redistribue pas
+research/site/assets/**
+!research/site/assets/manifest.json
+research/token/assets/
+research/x/assets/

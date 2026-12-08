@@ -1,0 +1,240 @@
+@layer components {
+  /* Leaderboard: the controls panel of the official PFP editor (#10271e, 12 % rule, 12 px corners). */
+  .board {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    max-width: 30rem;
+    min-height: 0;
+    overflow: hidden;
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-panel);
+    background-color: var(--color-panel);
+  }
+  .board-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 4px 12px;
+    padding: 24px 24px 18px;
+  }
+  .board-title {
+    font-size: var(--text-title);
+    font-weight: 500;
+    line-height: 1.15;
+    letter-spacing: -0.032em;
+  }
+  .board-sub {
+    text-align: right;
+  }
+  .board-body {
+    flex: 0 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    border-top: 1px solid var(--color-line);
+    transition: opacity var(--duration-fade) var(--ease-out);
+  }
+  /* Chromium lets the keyboard reach a scrolling list: its ring is drawn inside the clipped panel. */
+  .board-body:focus-visible {
+    outline-offset: -3px;
+  }
+  .board-body.is-loading {
+    opacity: 0.5;
+  }
+
+  /* The winner: the pressed option of the official editor, mint wash and mint rule. */
+  .board-leader {
+    display: grid;
+    grid-template-columns: 42px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 14px;
+    padding: 18px 24px;
+    background-color: var(--color-mint-wash);
+    box-shadow: inset 3px 0 0 var(--color-mint);
+  }
+  .leader-crown {
+    display: grid;
+    place-items: center;
+    width: 42px;
+    height: 42px;
+    border-radius: var(--radius-full);
+    background-color: var(--color-raised);
+    color: var(--color-mint);
+    font-size: 1.25rem;
+  }
+  .board-leader.is-empty {
+    box-shadow: none;
+  }
+  .leader-text {
+    display: grid;
+    gap: 2px;
+    min-width: 0;
+  }
+  .leader-label {
+    color: var(--color-mint);
+  }
+  .leader-empty {
+    font-size: var(--text-caption);
+    color: var(--color-muted);
+  }
+  .leader-score {
+    font-family: var(--font-display);
+    font-size: 1.875rem;
+    font-weight: 600;
+    line-height: 1;
+    letter-spacing: -0.035em;
+    color: var(--color-ink);
+    font-variant-numeric: tabular-nums;
+  }
+  .board-who {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+  .board-key {
+    color: var(--color-label);
+    font-size: 0.9375rem;
+    white-space: nowrap;
+  }
+  .board-who-stack {
+    display: grid;
+    gap: 2px;
+    min-width: 0;
+  }
+  .board-unpaid {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 8px;
+    font-size: 0.75rem;
+    line-height: 1.4;
+    color: var(--color-muted);
+  }
+  .board-ask {
+    padding: 2px 0;
+    font-size: 0.75rem;
+    color: var(--color-mint);
+  }
+  .board-guest {
+    color: var(--color-muted);
+    font-size: 0.9375rem;
+    font-style: italic;
+  }
+  .you-tag {
+    padding: 2px 6px;
+    border-radius: var(--radius-field);
+    background-color: var(--color-mint);
+    color: var(--color-on-mint);
+    font-size: 0.625rem;
+    font-weight: 700;
+    line-height: 1.4;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+  }
+  .board-list {
+    display: grid;
+  }
+  .board-row {
+    display: grid;
+    grid-template-columns: 42px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 14px;
+    min-height: 50px;
+    padding: 8px 24px;
+    border-top: 1px solid var(--color-line);
+  }
+  .board-row.is-you {
+    background-color: var(--color-hover-wash);
+  }
+  .board-rank {
+    justify-self: center;
+    font-family: var(--font-display);
+    font-size: var(--text-caption);
+    font-weight: 600;
+    color: var(--color-muted);
+    font-variant-numeric: tabular-nums;
+  }
+  .board-score {
+    font-family: var(--font-display);
+    font-size: 1.0625rem;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    color: var(--color-ink);
+    font-variant-numeric: tabular-nums;
+  }
+  .board-error {
+    padding: 18px 24px;
+    font-size: var(--text-caption);
+    color: var(--color-error);
+  }
+  /* Baton himself stands in the room the rows leave free, and steps back as the board fills. */
+  .board-mascot {
+    display: none;
+    flex: 1 1 0;
+    min-height: 0;
+    padding: 16px 24px 0;
+  }
+  .board-mascot img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    max-height: 300px;
+    object-fit: contain;
+    object-position: 50% 100%;
+  }
+  .board-foot {
+    display: grid;
+    gap: 6px;
+    margin-top: auto;
+    padding: 14px 24px 18px;
+    border-top: 1px solid var(--color-line);
+  }
+  .board-foot:not(:has(:not([hidden]))) {
+    display: none;
+  }
+  /* Yesterday's winner: the crown again, smaller and quiet. */
+  .board-yesterday {
+    display: grid;
+    grid-template-columns: 42px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 14px;
+  }
+  .yesterday-crown {
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    justify-self: center;
+    border-radius: var(--radius-full);
+    box-shadow: inset 0 0 0 1px var(--color-line-button);
+    color: var(--color-mint);
+  }
+  .yesterday-text {
+    display: grid;
+    gap: 0;
+    min-width: 0;
+  }
+  .yesterday-text .board-key {
+    font-size: 0.875rem;
+  }
+  .yesterday-score {
+    font-family: var(--font-display);
+    font-size: 1.25rem;
+    font-weight: 600;
+    letter-spacing: -0.03em;
+    color: var(--color-ink);
+    font-variant-numeric: tabular-nums;
+  }
+  .board-note {
+    font-size: 0.75rem;
+    line-height: 1.6;
+    color: var(--color-muted);
+  }
+  .board-body.is-entering .board-leader,
+  .board-body.is-entering .board-row {
+    animation: enter var(--duration-fade) var(--ease-out) both;
+    animation-delay: var(--enter-delay, 0ms);
+  }
+}

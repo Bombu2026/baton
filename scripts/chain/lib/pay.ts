@@ -1,0 +1,218 @@
+import {
+  addressEquals,
+  addressToBase58,
+  buildPayTransaction,
+  decodeState,
+  decodeTokenAccount,
+  formatTransactionFailure,
+  PROGRAM_IDS,
+  readPot,
+  sendAndConfirm,
+  signTransaction,
+  transactionToBase64,
+  type AccountInfo,
+  type Address,
+  type ClusterConfig,
+  type RpcClient,
+  type Signer,
+  type Simulation,
+} from "@baton/chain";
+import { err, ok, type Result } from "@baton/engine";
+import type { ClusterName } from "./cluster";
+import { payMemo } from "./memo";
+import { parseWinner, type VerifierReport } from "./report";
+import { failureText, sendOptions, type SendDeps } from "./submit";
+import { windowPosition } from "./window";
+
+export const SIMULATION_UNIT_LIMIT = 1_400_000;
+const UNIT_MARGIN_PERCENT = 20;
+export const DEFAULT_PRICE_MICROLAMPORTS = 20_000n;
+export const DEFAULT_MAX_PRICE_MICROLAMPORTS = 2_000_000n;
+
+export type PayMode = "plan" | "dry-run" | "send";
+export type PayStatus =
+  | "paid"
+  | "already-paid"
+  | "no-winner"
+  | "too-early"
+  | "too-late"
+  | "empty-pot"
+  | "ready"
+  | "dry-run"
+  | "not-initialized"
+  | "incomplete"
+  | "report-mismatch"
+  | "invalid-winner"
+  | "not-result-key"
+  | "simulation-failed"
+  | "simulation-mismatch"
+  | "send-failed"
+  | "expired";
+
+// Exit 0: done, or nothing to do now. Exit 1: a refusal or a failure someone must look at.
+const SETTLED: ReadonlySet<PayStatus> = new Set(["paid", "already-paid", "no-winner", "too-early", "too-late", "empty-pot", "ready", "dry-run"]);
+
+export type PayOutput = {
+  readonly status: PayStatus;
+  readonly cluster: ClusterName;
+  readonly day: string;
+  readonly winner: string | null;
+  readonly signature: string | null;
+  /** Base units (6 decimals) the winner's account receives. */
+  readonly amount: string | null;
+  readonly units: number | null;
+  readonly detail: string | null;
+};
+export type PayOutcome = { readonly code: 0 | 1; readonly output: PayOutput };
+
+export type PayRequest = {
+  readonly cluster: ClusterName;
+  readonly config: ClusterConfig;
+  readonly day: bigint;
+  readonly report: VerifierReport;
+  /** Null in plan mode only. */
+  readonly signer: Signer | null;
+  readonly mode: PayMode;
+  readonly priceMicroLamports: bigint;
+  readonly maxPriceMicroLamports: bigint;
+  readonly maxBuilds: number;
+};
+export type PayDeps = SendDeps & { readonly now: () => bigint };
+
+type Fields = Partial<Omit<PayOutput, "status" | "cluster" | "day">>;
+type Target = { readonly signer: Signer; readonly winner: Address; readonly winnerText: string; readonly balance: bigint };
+type Attempt = { readonly final: PayOutcome } | { readonly expired: string };
+
+function outcome(request: PayRequest, status: PayStatus, fields: Fields = {}): PayOutcome {
+  const output: PayOutput = { status, cluster: request.cluster, day: request.day.toString(), winner: null, signature: null, amount: null, units: null, detail: null, ...fields };
+  return { code: SETTLED.has(status) ? 0 : 1, output };
+}
+
+function reportMismatch(request: PayRequest): string | null {
+  const { report, day, cluster } = request;
+  if (BigInt(report.day) !== day) return `the verifier report is for day ${report.day}`;
+  if (cluster !== "local" && report.network !== null && report.network !== cluster) return `the verifier report is for ${report.network}`;
+  return null;
+}
+
+const isPaid = (lastPaidDay: bigint | null, day: bigint): boolean => lastPaidDay !== null && lastPaidDay >= day;
+
+const unitLimit = (units: number): number => Math.min(SIMULATION_UNIT_LIMIT, Math.ceil((units * (100 + UNIT_MARGIN_PERCENT)) / 100));
+
+function priceFor(request: PayRequest, attempt: number): bigint {
+  const doubled = request.priceMicroLamports * 2n ** BigInt(attempt);
+  return doubled < request.maxPriceMicroLamports ? doubled : request.maxPriceMicroLamports;
+}
+
+// Reads State, the window and the verifier report; pays only the day's `payable` wallet.
+// Nothing is signed before every check passes. Plan mode stops at "ready" with no key.
+export async function runPay(deps: PayDeps, request: PayRequest): Promise<PayOutcome> {
+  const done = (status: PayStatus, fields?: Fields): PayOutcome => outcome(request, status, fields);
+  const mismatch = reportMismatch(request);
+  if (mismatch !== null) return done("report-mismatch", { detail: mismatch });
+  const pot = await readPot(deps.rpc, request.config);
+  if (!pot.initialized) return done("not-initialized");
+  if (isPaid(pot.lastPaidDay, request.day)) return done("already-paid");
+  const position = windowPosition(request.day, deps.now());
+  if (position !== "open") return done(position);
+  if (!request.report.complete) return done("incomplete", { detail: "the verifier skipped claims or a gateway did not list to the end" });
+  const payable = request.report.payable;
+  if (payable === null) return done("no-winner");
+  const winner = parseWinner(payable.wallet);
+  if (!winner.ok) return done("invalid-winner", { winner: payable.wallet, detail: winner.error });
+  const { config } = request;
+  if (addressEquals(winner.value, config.pot)) return done("invalid-winner", { winner: payable.wallet, detail: "pot" });
+  if (pot.balance === 0n) return done("empty-pot", { winner: payable.wallet });
+  if (request.mode === "plan") return done("ready", { winner: payable.wallet, amount: pot.balance.toString() });
+  if (request.signer === null) throw new Error("runPay: a key is required outside plan mode");
+  if (pot.resultKey !== addressToBase58(request.signer.address)) {
+    return done("not-result-key", { winner: payable.wallet, detail: `State expects ${pot.resultKey}` });
+  }
+  return payLoop(deps, request, { signer: request.signer, winner: winner.value, winnerText: payable.wallet, balance: pot.balance });
+}
+
+// One build per blockhash. Before each rebuild State is read again: another run may have paid.
+async function payLoop(deps: PayDeps, request: PayRequest, target: Target): Promise<PayOutcome> {
+  const paidMeanwhile = async (): Promise<boolean> => isPaid((await readPot(deps.rpc, request.config)).lastPaidDay, request.day);
+  const already = (): PayOutcome => outcome(request, "already-paid", { winner: target.winnerText, detail: "paid by another run" });
+  let lastSignature: string | null = null;
+  for (let attempt = 0; attempt < request.maxBuilds; attempt++) {
+    if (attempt > 0 && (await paidMeanwhile())) return already();
+    const result = await attemptPay(deps, request, target, priceFor(request, attempt));
+    if ("final" in result) return result.final;
+    lastSignature = result.expired;
+  }
+  if (await paidMeanwhile()) return already();
+  return outcome(request, "expired", { winner: target.winnerText, signature: lastSignature, detail: `${request.maxBuilds} blockhashes expired` });
+}
+
+// Anyone can send SOL to the winner's ATA before it exists: the address then holds a System
+// account with no data, which CreateIdempotent turns into the ATA. It holds no token yet.
+async function tokenAmountOf(rpc: RpcClient, address: Address): Promise<bigint> {
+  const info = await rpc.getAccountInfo(addressToBase58(address));
+  if (info === null) return 0n;
+  if (info.owner === addressToBase58(PROGRAM_IDS.systemProgram) && info.data.length === 0) return 0n;
+  if (info.owner !== addressToBase58(PROGRAM_IDS.token2022Program)) throw new Error(`the winner's token account is owned by ${info.owner}`);
+  const token = decodeTokenAccount(info.data);
+  if (!token.ok) throw new Error(`the winner's token account is not one: ${token.error}`);
+  return token.value.amount;
+}
+
+async function attemptPay(deps: PayDeps, request: PayRequest, target: Target, price: bigint): Promise<Attempt> {
+  const { rpc } = deps;
+  const { config, day, report } = request;
+  const done = (status: PayStatus, fields: Fields = {}): Attempt => ({ final: outcome(request, status, { winner: target.winnerText, ...fields }) });
+  const failed = async (status: PayStatus, detail: string): Promise<Attempt> => {
+    if (isPaid((await readPot(rpc, config)).lastPaidDay, day)) return done("already-paid", { detail: "paid by another run" });
+    return done(status, { detail });
+  };
+  const { blockhash, lastValidBlockHeight } = await rpc.getLatestBlockhash();
+  const memo = payMemo(day, report.listId, report.digest);
+  const build = (limit: number) =>
+    buildPayTransaction({ config, resultKey: target.signer.address, winner: target.winner, day, memo, recentBlockhash: blockhash, computeUnitLimit: limit, computeUnitPriceMicroLamports: price });
+  const { transaction: unsigned, destination } = build(SIMULATION_UNIT_LIMIT);
+  const before = await tokenAmountOf(rpc, destination);
+  const draft = await signTransaction(unsigned, [target.signer]);
+  const probe = await rpc.simulateTransaction(transactionToBase64(draft));
+  if (probe.err !== null) return failed("simulation-failed", failureText(probe.err, draft, config.programId));
+  if (probe.unitsConsumed === undefined) return done("simulation-failed", { detail: "the simulation gave no unitsConsumed" });
+  const signed = await signTransaction(build(unitLimit(probe.unitsConsumed)).transaction, [target.signer]);
+  const accounts = [destination, config.state, config.potTokenAccount].map(addressToBase58);
+  const sim = await rpc.simulateTransaction(transactionToBase64(signed), { accounts });
+  if (sim.err !== null) return failed("simulation-failed", failureText(sim.err, signed, config.programId));
+  const moved = checkSimulation(sim, request, target, before);
+  if (!moved.ok) return done("simulation-mismatch", { detail: moved.error });
+  const paid = { amount: moved.value.toString(), units: probe.unitsConsumed };
+  if (request.mode === "dry-run") return done("dry-run", paid);
+  const sent = await sendAndConfirm(rpc, signed, { lastValidBlockHeight, programId: config.programId }, sendOptions(deps));
+  if (sent.status === "confirmed") return done("paid", { ...paid, signature: sent.signature });
+  if (sent.status === "failed") return failed("send-failed", formatTransactionFailure(sent.failure));
+  return { expired: sent.signature };
+}
+
+function tokenOf(info: AccountInfo | null | undefined, what: string) {
+  if (info === null || info === undefined) return err(`${what} is absent after the simulation`);
+  if (info.owner !== addressToBase58(PROGRAM_IDS.token2022Program)) return err(`${what} is not a Token-2022 account`);
+  const token = decodeTokenAccount(info.data);
+  return token.ok ? ok(token.value) : err(`${what}: ${token.error}`);
+}
+
+// The checks of launch.md §3 on the simulated accounts: the winner's ATA of the mint, owned by
+// the winner whose base58 is the text the verifier published; State at J; the pot emptied.
+function checkSimulation(sim: Simulation, request: PayRequest, target: Target, before: bigint): Result<bigint, string> {
+  const [destinationInfo, stateInfo, potInfo] = sim.accounts;
+  const destination = tokenOf(destinationInfo, "the winner's account");
+  if (!destination.ok) return destination;
+  const { mint, owner, amount } = destination.value;
+  if (!addressEquals(mint, request.config.mint)) return err("the winner's account holds another mint");
+  if (!addressEquals(owner, target.winner) || addressToBase58(owner) !== target.winnerText) return err("the winner's account has another owner");
+  if (stateInfo === null || stateInfo === undefined) return err("State is absent after the simulation");
+  if (stateInfo.owner !== addressToBase58(request.config.programId)) return err("State is not owned by the program");
+  const state = decodeState(stateInfo.data);
+  if (!state.ok || state.value.lastPaidDay !== request.day) return err("State does not hold the day after the simulation");
+  const pot = tokenOf(potInfo, "the pot account");
+  if (!pot.ok) return pot;
+  if (pot.value.amount !== 0n) return err("the pot is not emptied by the simulation");
+  const moved = amount - before;
+  return moved >= target.balance ? ok(moved) : err(`the winner receives ${moved}, under the ${target.balance} read`);
+}

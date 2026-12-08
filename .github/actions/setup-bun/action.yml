@@ -1,0 +1,27 @@
+name: setup-bun
+description: >-
+  Installs a pinned Bun release after checking its SHA-256. No third-party action and no cache.
+  The digest is the one GitHub publishes for the release asset (research/plan/launch.md §4).
+runs:
+  using: composite
+  steps:
+    - name: Download Bun, check its SHA-256, add it to PATH
+      shell: bash
+      env:
+        BUN_VERSION: "1.4.2"
+        BUN_ASSET: bun-linux-x64-baseline
+        BUN_SHA256: c678040f14fe0440eb839d37cbd0ce4c051a32da72806ac97de6a6aab6bf728f
+      run: |
+        set -euo pipefail
+        dir="$RUNNER_TEMP/bun-$BUN_VERSION"
+        mkdir -p "$dir"
+        curl --proto '=https' --tlsv1.2 -fsSL --retry 3 -o "$dir/bun.zip" \
+          "https://github.com/oven-sh/bun/releases/download/bun-v$BUN_VERSION/$BUN_ASSET.zip"
+        echo "$BUN_SHA256  $dir/bun.zip" | sha256sum -c -
+        unzip -q "$dir/bun.zip" -d "$dir"
+        installed="$("$dir/$BUN_ASSET/bun" --version)"
+        if [ "$installed" != "$BUN_VERSION" ]; then
+          echo "::error::Bun $installed installed, $BUN_VERSION expected"
+          exit 1
+        fi
+        echo "$dir/$BUN_ASSET" >> "$GITHUB_PATH"

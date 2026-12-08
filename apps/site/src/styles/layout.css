@@ -1,0 +1,675 @@
+@layer components {
+  /* Page. The first screen ("top") holds the whole product: nav, game, pot and board, closed by
+     the mint ticker. Below it, the lore section and the footer of baton.meme. */
+  .page {
+    --gutter: 12px;
+    --nav-top: 10px;
+    min-height: 100dvh;
+  }
+  .top {
+    position: relative;
+    isolation: isolate;
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* Hero photo: the tower of the Baton Corporation headquarters against the sky, as on the
+     official hero. It fades into the forest under the panels. */
+  .hero-photo {
+    position: absolute;
+    inset: 0 0 auto;
+    z-index: -1;
+    height: 300px;
+    overflow: hidden;
+  }
+  .hero-photo img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: 50% 0%;
+  }
+  .hero-photo::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(180deg, rgb(10 28 21 / 0) 0%, rgb(10 28 21 / 0.25) 45%, var(--color-forest) 100%);
+  }
+
+  /* Navigation: the glass capsule of baton.meme. */
+  .nav-shell {
+    position: relative;
+    z-index: 10;
+    padding: var(--nav-top) var(--gutter) 0;
+  }
+  .nav {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    max-width: 1040px;
+    min-height: 56px;
+    margin: auto;
+    padding: 8px 12px;
+    border: 1px solid var(--color-glass-edge);
+    border-radius: 16px;
+    background-color: var(--color-glass);
+    -webkit-backdrop-filter: blur(28px);
+    backdrop-filter: blur(28px);
+    color: #fff;
+    text-shadow: 0 1px 10px var(--color-glass-shadow);
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 15px;
+    font-weight: 800;
+    letter-spacing: 1px;
+    line-height: 1.1;
+    white-space: nowrap;
+  }
+  .brand em {
+    font-style: normal;
+    color: var(--color-mint);
+  }
+  .brand-logo {
+    width: 36px;
+    height: 36px;
+    border-radius: var(--radius-full);
+    box-shadow: 0 0 0 2px rgb(255 255 255 / 0.85);
+  }
+  .brand-name {
+    display: none;
+  }
+  .nav-sections,
+  .nav-social {
+    display: none;
+    align-items: center;
+    gap: 26px;
+    font-size: 14px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .nav-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 44px;
+    transition: opacity var(--duration-hover) var(--ease-out);
+  }
+  .nav-link .btn-arrow,
+  .nav-dex .btn-arrow {
+    font-weight: 400;
+  }
+  .icon-x {
+    width: 20px;
+    height: 20px;
+    fill: currentColor;
+  }
+  .nav-dex {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 11px 16px;
+    border-radius: 8px;
+    background-color: var(--color-mint);
+    color: #123b28;
+    text-shadow: none;
+    transition: background-color var(--duration-hover) var(--ease-out);
+  }
+  @media (hover: hover) {
+    .nav-link:hover {
+      opacity: 0.7;
+    }
+    .nav-dex:hover {
+      background-color: var(--color-mint-bright);
+    }
+  }
+  /* Phones: the pot and the clock take the place of the links. */
+  .nav-glance {
+    display: flex;
+    align-items: baseline;
+    justify-content: flex-end;
+    gap: 14px;
+    margin-left: auto;
+    font-family: var(--font-display);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+    white-space: nowrap;
+  }
+  .nav-pot {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 5px;
+    padding: 7px 10px;
+    border-radius: 8px;
+    background-color: rgb(8 14 11 / 0.82);
+    color: var(--color-gold);
+    font-size: 19px;
+    letter-spacing: -0.03em;
+    text-shadow: none;
+  }
+  .nav-pot-unit {
+    font-size: 11px;
+    letter-spacing: 0;
+    color: var(--color-mint);
+  }
+  .nav-clock {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 16px;
+    letter-spacing: -0.02em;
+  }
+  /* The sound switch: a quiet round control at the end of the capsule, on every screen. */
+  .sound-toggle {
+    display: inline-grid;
+    flex: none;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    margin-right: -4px;
+    border: 1px solid var(--color-line-button);
+    border-radius: var(--radius-full);
+    background-color: rgb(8 14 11 / 0.35);
+    color: #fff;
+    cursor: pointer;
+    transition:
+      background-color var(--duration-hover) var(--ease-out),
+      opacity var(--duration-hover) var(--ease-out);
+  }
+  .sound-toggle .icon {
+    width: 20px;
+    height: 20px;
+    stroke-width: 2;
+  }
+  .sound-toggle[aria-pressed="true"] {
+    opacity: 0.7;
+  }
+  .sound-toggle:focus-visible {
+    outline: 2px solid var(--color-mint);
+    outline-offset: 2px;
+  }
+  @media (hover: hover) {
+    .sound-toggle:hover {
+      background-color: var(--color-hover-wash);
+    }
+  }
+
+  /* Arena: one column on phones, the game first and as large as the screen allows. */
+  .arena {
+    --stage-w: min(calc(100vw - 2 * var(--gutter)), calc((100svh - 82px) * 9 / 16));
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "game" "side" "board";
+    justify-items: center;
+    gap: 28px;
+    padding: 12px var(--gutter) 40px;
+  }
+  .stage-wrap {
+    grid-area: game;
+  }
+  .arena-side {
+    grid-area: side;
+    display: grid;
+    justify-items: center;
+    gap: 36px;
+    width: 100%;
+    max-width: 30rem;
+  }
+  .board {
+    grid-area: board;
+  }
+
+  /* Ticker: the mint band of baton.meme, sliding left. */
+  .ticker {
+    overflow: hidden;
+    padding-block: 16px;
+    background-color: var(--color-mint);
+    color: var(--color-ticker-ink);
+  }
+  .ticker-track {
+    display: flex;
+    width: max-content;
+    animation: marquee 30s linear infinite;
+  }
+  .ticker:hover .ticker-track {
+    animation-play-state: paused;
+  }
+  .ticker-group {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+  }
+  .ticker-group span,
+  .ticker-group i {
+    padding-right: 36px;
+    white-space: nowrap;
+  }
+  .ticker-group span {
+    font-size: 12px;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+  .ticker-group i {
+    font-size: 17px;
+    font-style: normal;
+    line-height: 1;
+  }
+
+  /* Lore section and photo prints. */
+  .story {
+    max-width: 1440px;
+    margin: auto;
+    padding: 56px 6% 24px;
+  }
+  .story-grid {
+    display: grid;
+    gap: 40px;
+  }
+  .story h2 {
+    font-size: 37px;
+    font-weight: 500;
+    line-height: 1.12;
+    letter-spacing: -1.5px;
+    margin-bottom: 25px;
+  }
+  .story h2 em,
+  .story-copy em {
+    font-style: normal;
+    color: var(--color-mint);
+  }
+  .story-copy p {
+    max-width: 475px;
+    margin-bottom: 16px;
+    color: var(--color-muted);
+    font-size: 15px;
+    line-height: 1.8;
+  }
+  .story-copy .policy {
+    margin-top: 22px;
+    color: var(--color-ink);
+    font-weight: 600;
+  }
+  .story-copy .text-link {
+    gap: 16px;
+    margin-top: 6px;
+  }
+  .story-prints {
+    display: grid;
+  }
+  .meme-print {
+    margin: 0;
+    padding: 8px;
+    border-radius: var(--radius-print);
+    background-color: var(--color-print);
+    color: var(--color-print-ink);
+    box-shadow: var(--shadow-print);
+  }
+  .meme-print img {
+    display: block;
+    width: 100%;
+    height: auto;
+    border-radius: 1px;
+  }
+  .meme-print figcaption {
+    padding: 10px 5px 4px;
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 1.5;
+  }
+  .print-paws {
+    width: 93%;
+    margin: 0 auto 0 4px;
+    transform: rotate(-3deg);
+  }
+  .meme-break {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: center;
+    gap: 36px;
+    width: 88%;
+    max-width: 1180px;
+    margin: 40px auto 55px;
+  }
+  .print-hero {
+    width: 82%;
+    transform: rotate(-2deg);
+  }
+  .print-dojo {
+    transform: rotate(-2deg);
+  }
+  .print-dojo img {
+    min-height: 160px;
+    object-fit: cover;
+  }
+  .wide-meme {
+    margin: 0;
+    overflow: hidden;
+    border: 1px solid var(--color-line);
+    border-radius: 8px;
+    transform: rotate(2deg);
+  }
+  .wide-meme img {
+    display: block;
+    width: 100%;
+    height: auto;
+    min-height: 160px;
+    object-fit: cover;
+  }
+  .wide-meme figcaption {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 13px;
+    background-color: var(--color-caption-bar);
+    color: var(--color-caption);
+    font-size: 11px;
+  }
+  .wide-meme figcaption span:last-child {
+    text-align: right;
+  }
+  .wide-meme figcaption span:first-child {
+    align-self: center;
+    color: var(--color-mint);
+    font-size: 9px;
+    letter-spacing: 1.6px;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+
+  /* Footer of baton.meme. */
+  .site-foot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 25px;
+    padding: 32px 6%;
+    background-color: var(--color-panel);
+  }
+  .foot-logo {
+    width: 44px;
+    height: 44px;
+    border-radius: var(--radius-full);
+  }
+  .foot-text {
+    order: 3;
+    width: 100%;
+    color: var(--color-muted);
+    font-size: 12px;
+    line-height: 1.8;
+  }
+  .foot-mint-row {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    margin-top: 10px;
+  }
+  .foot-mint {
+    color: var(--color-label);
+    font-size: 12px;
+  }
+  .foot-mint.is-expanded {
+    overflow-wrap: anywhere;
+  }
+  .foot-caps {
+    max-width: 150px;
+    margin-left: auto;
+    color: var(--color-muted);
+    font-size: 9px;
+    letter-spacing: 1px;
+    line-height: 1.8;
+    text-align: right;
+    text-transform: uppercase;
+  }
+
+  /* Dev only: the picker that loads any of the four games. */
+  .dev-pick {
+    position: fixed;
+    right: 10px;
+    bottom: 10px;
+    z-index: 50;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 2px 4px 2px 8px;
+    border-radius: var(--radius-field);
+    background-color: var(--color-on-mint);
+    color: var(--color-mint);
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    opacity: 0.55;
+  }
+  .dev-pick:hover,
+  .dev-pick:focus-within {
+    opacity: 1;
+  }
+  .dev-select {
+    min-height: 26px;
+    border: 0;
+    background: transparent;
+    color: var(--color-ink);
+    font: inherit;
+    letter-spacing: 0;
+    text-transform: none;
+    cursor: pointer;
+  }
+  .dev-select option {
+    background-color: var(--color-panel);
+    color: var(--color-ink);
+  }
+
+  /* Tablets: the game on the left, the pot and the board stacked on the right. */
+  @media (min-width: 48rem) {
+    .page {
+      --gutter: 4%;
+      --nav-top: 16px;
+    }
+    .nav {
+      gap: 26px;
+      padding: 10px 20px;
+    }
+    .brand-logo {
+      width: 44px;
+      height: 44px;
+    }
+    .brand {
+      font-size: 17px;
+    }
+    .brand-name {
+      display: inline;
+    }
+    .nav-social {
+      display: flex;
+    }
+    .nav-social {
+      margin-left: auto;
+    }
+    .nav-glance {
+      display: none;
+    }
+    .hero-photo {
+      height: min(62svh, 560px);
+    }
+    .arena {
+      --stage-w: min(calc((100svh - 128px) * 9 / 16), 52vw);
+      grid-template-columns: var(--stage-w) minmax(0, 1fr);
+      grid-template-areas: "game side" "game board";
+      grid-template-rows: auto 1fr;
+      align-items: start;
+      justify-items: stretch;
+      column-gap: 32px;
+      row-gap: 28px;
+      padding: 22px var(--gutter) 44px;
+    }
+    .print-hero {
+      display: none;
+    }
+    .ticker {
+      padding-block: 19px;
+    }
+    .ticker-group span {
+      font-size: 14px;
+      padding-right: 44px;
+    }
+    .ticker-group i {
+      font-size: 18px;
+      padding-right: 44px;
+    }
+    .story {
+      padding: 92px 7% 40px;
+    }
+    .story-grid {
+      grid-template-columns: 1fr 1fr;
+      align-items: center;
+      gap: 8%;
+    }
+    .story h2 {
+      font-size: clamp(36px, 3.8vw, 56px);
+      letter-spacing: -2px;
+    }
+    .story-copy p {
+      font-size: 16px;
+    }
+    .meme-break {
+      grid-template-columns: 0.8fr 1.25fr;
+      gap: 7%;
+      width: 86%;
+      margin: 70px auto 90px;
+    }
+    .wide-meme figcaption {
+      padding: 18px 24px;
+      font-size: 14px;
+    }
+    .wide-meme figcaption span:first-child {
+      font-size: 11px;
+    }
+    .site-foot {
+      flex-wrap: nowrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 35px;
+      padding: 40px 7%;
+    }
+    .foot-text {
+      order: 0;
+      width: auto;
+    }
+    .foot-caps {
+      margin-left: 0;
+      font-size: 10px;
+    }
+  }
+
+  /* Desktop: one screen. Pot on the left, game in the middle, board on the right, the ticker
+     closing the screen like the band under baton.meme's hero. */
+  @media (min-width: 68.75rem) and (min-height: 37.5rem) {
+    .top {
+      height: 100svh;
+      min-height: 37.5rem;
+    }
+    .nav-sections {
+      display: flex;
+    }
+    .arena {
+      --stage-w: min(calc((100svh - 190px) * 9 / 16), 30rem);
+      flex: 1;
+      min-height: 0;
+      grid-template-columns: minmax(0, 1fr) var(--stage-w) minmax(0, 1fr);
+      grid-template-areas: "side game board";
+      grid-template-rows: minmax(0, 1fr);
+      column-gap: clamp(28px, 3.2vw, 56px);
+      align-items: start;
+      padding: 22px max(4%, calc((100vw - 1440px) / 2)) 26px;
+    }
+    .arena-side {
+      justify-self: end;
+      align-content: start;
+      justify-items: stretch;
+      gap: 34px;
+      max-width: 27.5rem;
+      height: 100%;
+      min-height: 0;
+    }
+    .print-hero {
+      display: block;
+      width: 78%;
+      min-height: 0;
+      justify-self: center;
+      transform: rotate(-3deg);
+    }
+    .board {
+      justify-self: start;
+      align-self: stretch;
+      height: calc(var(--stage-w) * 16 / 9);
+      max-height: 100%;
+    }
+    .board-mascot {
+      display: block;
+    }
+  }
+  @media (min-width: 68.75rem) and (max-height: 50rem) {
+    .print-hero {
+      display: none;
+    }
+  }
+}
+
+@keyframes marquee {
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+@keyframes enter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes pulse {
+  0% {
+    transform: scale(1);
+    opacity: 0.55;
+  }
+  100% {
+    transform: scale(1.35);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+  .btn,
+  .btn-arrow,
+  .copy-btn {
+    transform: none !important;
+  }
+  .ticker-track {
+    width: 100%;
+  }
+  .ticker-group {
+    flex-wrap: wrap;
+    justify-content: center;
+    row-gap: 6px;
+    width: 100%;
+  }
+  .ticker-group + .ticker-group {
+    display: none;
+  }
+}
