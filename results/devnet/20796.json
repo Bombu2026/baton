@@ -1,0 +1,61 @@
+{
+  "day": 20796,
+  "network": "devnet",
+  "game": "pass-the-baton",
+  "blocked": null,
+  "winner": null,
+  "payable": null,
+  "complete": true,
+  "ranking": [],
+  "rejected": [],
+  "unchecked": [],
+  "skipped": [],
+  "replays": 0,
+  "links": {
+    "accepted": [],
+    "rejected": [],
+    "ignored": []
+  },
+  "source": {
+    "complete": true,
+    "saturated": false,
+    "gateways": [
+      {
+        "gateway": "https://arweave.net",
+        "kind": "replay",
+        "items": 0,
+        "error": null,
+        "saturated": false,
+        "malformed": 0
+      },
+      {
+        "gateway": "https://turbo-gateway.com",
+        "kind": "replay",
+        "items": 0,
+        "error": null,
+        "saturated": false,
+        "malformed": 0
+      },
+      {
+        "gateway": "https://arweave.net",
+        "kind": "link",
+        "items": 0,
+        "error": null,
+        "saturated": false,
+        "malformed": 0
+      },
+      {
+        "gateway": "https://turbo-gateway.com",
+        "kind": "link",
+        "items": 0,
+        "error": null,
+        "saturated": false,
+        "malformed": 0
+      }
+    ],
+    "rejected": [],
+    "disagreements": [],
+    "contested": []
+  },
+  "digest": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+}
