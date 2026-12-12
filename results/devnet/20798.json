@@ -1,0 +1,77 @@
+{
+  "day": 20798,
+  "network": "devnet",
+  "game": "helicopter-money",
+  "blocked": null,
+  "winner": {
+    "id": "TKoyPPQFK__Cy0jt4-ROdH-QAZ9pIi7_wE_7wleewmw",
+    "height": 2060675,
+    "player": "B3SSDQWvDCYaXzvFob5THG9zqfoxJHG2pF44JFkQWWnz",
+    "score": 155,
+    "stateHash": "9ffabf36eac870bb85d12cb9cf297bde2fd519d4c9b2ff2c6e646e5898026ee5",
+    "wallet": null
+  },
+  "payable": null,
+  "complete": true,
+  "ranking": [
+    {
+      "id": "TKoyPPQFK__Cy0jt4-ROdH-QAZ9pIi7_wE_7wleewmw",
+      "height": 2060675,
+      "player": "B3SSDQWvDCYaXzvFob5THG9zqfoxJHG2pF44JFkQWWnz",
+      "score": 155,
+      "stateHash": "9ffabf36eac870bb85d12cb9cf297bde2fd519d4c9b2ff2c6e646e5898026ee5",
+      "wallet": null
+    }
+  ],
+  "rejected": [],
+  "unchecked": [],
+  "skipped": [],
+  "replays": 1,
+  "links": {
+    "accepted": [],
+    "rejected": [],
+    "ignored": []
+  },
+  "source": {
+    "complete": true,
+    "saturated": false,
+    "gateways": [
+      {
+        "gateway": "https://arweave.net",
+        "kind": "replay",
+        "items": 1,
+        "error": null,
+        "saturated": false,
+        "malformed": 0
+      },
+      {
+        "gateway": "https://turbo-gateway.com",
+        "kind": "replay",
+        "items": 1,
+        "error": null,
+        "saturated": false,
+        "malformed": 0
+      },
+      {
+        "gateway": "https://arweave.net",
+        "kind": "link",
+        "items": 0,
+        "error": null,
+        "saturated": false,
+        "malformed": 0
+      },
+      {
+        "gateway": "https://turbo-gateway.com",
+        "kind": "link",
+        "items": 0,
+        "error": null,
+        "saturated": false,
+        "malformed": 0
+      }
+    ],
+    "rejected": [],
+    "disagreements": [],
+    "contested": []
+  },
+  "digest": "5880fcc9a396f542b37d9d851299163de973d387685a39d158432d3aa7da67d8"
+}
